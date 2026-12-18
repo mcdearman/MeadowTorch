@@ -667,7 +667,7 @@ use Std.String as S
 -- Run `body` against the shim in a scope, so a test leaves no tensor behind.
 fun torch body = toResult (\() -> run (\() -> scope body))
 
-fun near (a : Float) (b : Float) : Bool = a -. b <. 0.0001 and b -. a <. 0.0001
+fun near (a : Float) (b : Float) : Bool = a - b < 0.0001 and b - a < 0.0001
 
 @test fun codesRoundTrip () =
   let _ = assertEq (dtypeOfCode (dtypeCode Int64)) (Just Int64) "dtype" in
@@ -705,7 +705,7 @@ fun near (a : Float) (b : Float) : Bool = a -. b <. 0.0001 and b -. a <. 0.0001
       ))
   in assertEq
        got
-       (Ok (27.0, [2, 2], [14.0, 32.0, 32.0, 77.0], [0.0 -. 3.0]))
+       (Ok (27.0, [2, 2], [14.0, 32.0, 32.0, 77.0], [0.0 - 3.0]))
        "sum, matmul and scalars"
 
 @test fun aRejectedCallRaisesAndTheNextOneWorks () =
@@ -756,9 +756,9 @@ fun fit (opt : Optimizer) (w : Tensor) (b : Tensor) (x : Tensor) (y : Tensor) (s
 -- many tensors the training loop left in the scope beyond the four it started with.
 fun fitLine makeOptimizer (steps : Int) =
   torch (\() ->
-    let xs = [0.0 -. 1.0, 0.0 -. 0.75, 0.0 -. 0.5, 0.0 -. 0.25, 0.0, 0.25, 0.5, 0.75] in
+    let xs = [0.0 - 1.0, 0.0 - 0.75, 0.0 - 0.5, 0.0 - 0.25, 0.0, 0.25, 0.5, 0.75] in
     let x = fromFloats [8, 1] xs in
-    let y = fromFloats [8, 1] (V.map (\v -> 2.0 *. v +. 1.0) xs) in
+    let y = fromFloats [8, 1] (V.map (\v -> 2.0 * v + 1.0) xs) in
     let w = requireGrad (zeros [1, 1]) in
     let b = requireGrad (zeros [1]) in
     let live = scopeSize () in
@@ -877,7 +877,7 @@ fun fitLine makeOptimizer (steps : Int) =
        got
        (Ok (
           ["layer.weight", "ids", "scale"],
-          ([2, 2], Float32, [1.5, 0.0 -. 2.0, 0.25, 4.0]),
+          ([2, 2], Float32, [1.5, 0.0 - 2.0, 0.25, 4.0]),
           (Int64, [7, 0 - 8, 9]),
           3.5,
           True
@@ -893,10 +893,10 @@ fun fitLine makeOptimizer (steps : Int) =
 @test fun anIgnoredTargetIsLeftOutOfTheLoss () =
   let got =
     torch (\() ->
-      let logits = fromFloats [2, 2] [0.0, 0.0, 5.0, 0.0 -. 5.0] in
+      let logits = fromFloats [2, 2] [0.0, 0.0, 5.0, 0.0 - 5.0] in
       (
         near (item (crossEntropyIgnoring (0 - 100) logits (fromInts [2] [1, 0 - 100]))) 0.6931472,
-        item (crossEntropyIgnoring (0 - 100) logits (fromInts [2] [1, 1])) >. 5.0,
+        item (crossEntropyIgnoring (0 - 100) logits (fromInts [2] [1, 1])) > 5.0,
         mpsAllocated () >= 0
       ))
   in assertEq got (Ok (True, True, True)) "ln 2 from the first row alone; both rows give more"
@@ -905,7 +905,7 @@ fun fitLine makeOptimizer (steps : Int) =
   let got =
     torch (\() ->
       let a = fromFloats [2, 2] [2.0, 1.0, 1.0, 3.0] in
-      let x = fromFloats [2, 2] [1.0, 0.0, 2.0, 0.0 -. 1.0] in
+      let x = fromFloats [2, 2] [1.0, 0.0, 2.0, 0.0 - 1.0] in
       allclose 0.0001 (solve a (matmul a x)) x)
   in assertEq got (Ok True) "the X that a X was made from"
 
