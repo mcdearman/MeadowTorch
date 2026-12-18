@@ -40,7 +40,14 @@ use Std.Collections.HashMap as H
 use Std.Collections.HashMap (HashMap)
 
 @derive(Debug, PartialEq)
-@pub data Dtype = Float32 | Float64 | Int64 | Bool
+@pub data Dtype
+  = Float32
+  | Float64
+  | Int64
+  | Bool
+  | UInt8
+  | BFloat16
+  | Float16
 
 @derive(Debug, PartialEq)
 @pub data Device = Cpu | Cuda | Mps
@@ -54,6 +61,9 @@ use Device.*
   | Float64 -> 1
   | Int64 -> 2
   | Bool -> 3
+  | UInt8 -> 4
+  | BFloat16 -> 5
+  | Float16 -> 6
 
 @pub fun dtypeOfCode (c : Int) : Maybe Dtype =
   match c with
@@ -61,6 +71,9 @@ use Device.*
   | 1 -> Just Float64
   | 2 -> Just Int64
   | 3 -> Just Bool
+  | 4 -> Just UInt8
+  | 5 -> Just BFloat16
+  | 6 -> Just Float16
   | _ -> None
 
 @pub fun deviceCode (d : Device) : Int =
@@ -84,6 +97,12 @@ use Device.*
 
 -- An open `.safetensors` file.
 @pub data Weights = Weights Ptr
+
+-- How `interpolate` fills in the pixels between those it has.
+@derive(Debug, PartialEq)
+@pub data Interpolation = Nearest | Bilinear
+
+use Interpolation.*
 
 -- The open shim library, with its functions already looked up by name.
 @pub record Shim = {
@@ -159,22 +178,28 @@ fun withShim (lib : Library) body =
 def functionNames =
   [
     "mt_abs", "mt_adamw", "mt_add", "mt_add_inplace", "mt_add_scalar", "mt_allclose", "mt_arange",
-    "mt_argmax", "mt_attention", "mt_backward", "mt_bincount", "mt_cat", "mt_clear_error",
-    "mt_clone", "mt_copy_f64", "mt_copy_i64", "mt_cos", "mt_cross_entropy",
-    "mt_cross_entropy_ignoring", "mt_cuda_available", "mt_detach", "mt_device", "mt_div",
-    "mt_dropout", "mt_dtype", "mt_embedding", "mt_eq", "mt_exp", "mt_free", "mt_from_f64",
-    "mt_from_i64", "mt_full", "mt_gather", "mt_gelu", "mt_grad", "mt_index_select", "mt_item_f64",
-    "mt_item_i64", "mt_keep", "mt_last_error", "mt_last_error_len", "mt_layer_norm", "mt_linear",
+    "mt_argmax", "mt_attention", "mt_autocast_enter", "mt_autocast_exit", "mt_avg_pool2d",
+    "mt_backward", "mt_bincount", "mt_cat", "mt_clamp", "mt_clear_error", "mt_clip_grad_norm",
+    "mt_clone", "mt_conv2d", "mt_conv_transpose2d", "mt_copy_bytes", "mt_copy_f64", "mt_copy_i64",
+    "mt_cos", "mt_cross_entropy", "mt_cross_entropy_ignoring", "mt_cuda_available", "mt_detach",
+    "mt_device", "mt_div", "mt_dropout", "mt_dtype", "mt_embedding", "mt_eq", "mt_exp", "mt_free",
+    "mt_from_bytes", "mt_from_f64", "mt_from_i64", "mt_full", "mt_gather", "mt_gelu", "mt_grad",
+    "mt_group_norm", "mt_index_select", "mt_interpolate", "mt_item_f64", "mt_item_i64", "mt_keep",
+    "mt_last_error", "mt_last_error_len", "mt_layer_norm", "mt_lerp_inplace", "mt_linear",
     "mt_live_tensors", "mt_log", "mt_log_softmax", "mt_manual_seed", "mt_matmul", "mt_mean",
     "mt_mean_dim", "mt_mps_allocated", "mt_mps_available", "mt_mse_loss", "mt_mul",
-    "mt_mul_inplace", "mt_mul_scalar", "mt_narrow", "mt_ndim", "mt_neg", "mt_numel", "mt_ones",
-    "mt_optim_free", "mt_optim_step", "mt_optim_zero_grad", "mt_pow_scalar", "mt_rand", "mt_randn",
-    "mt_relu", "mt_requires_grad", "mt_reshape", "mt_scalar_f64", "mt_scope_enter", "mt_scope_exit",
-    "mt_scope_size", "mt_set_grad_enabled", "mt_set_requires_grad", "mt_sgd", "mt_sigmoid",
-    "mt_sin", "mt_size", "mt_softmax", "mt_solve", "mt_sqrt", "mt_squeeze", "mt_stack", "mt_sub",
-    "mt_sum", "mt_sum_dim", "mt_tanh", "mt_to_device", "mt_to_dtype", "mt_to_string",
-    "mt_topk_indices", "mt_transpose", "mt_unsqueeze", "mt_weights_count", "mt_weights_free",
-    "mt_weights_get", "mt_weights_name", "mt_weights_open", "mt_zero_grad", "mt_zeros"
+    "mt_mul_inplace", "mt_mul_scalar", "mt_narrow", "mt_nbytes", "mt_ndim", "mt_neg", "mt_numel",
+    "mt_ones", "mt_optim_free", "mt_optim_set_lr", "mt_optim_step", "mt_optim_zero_grad",
+    "mt_permute", "mt_pow_scalar", "mt_rand", "mt_randn", "mt_randn_on", "mt_relu",
+    "mt_requires_grad", "mt_reshape", "mt_rms_norm", "mt_scalar_f64", "mt_scope_enter",
+    "mt_scope_exit", "mt_scope_size", "mt_set_float32_matmul_precision", "mt_set_grad_enabled",
+    "mt_set_requires_grad", "mt_sgd", "mt_sigmoid", "mt_silu", "mt_sin", "mt_size", "mt_softmax",
+    "mt_solve", "mt_sqrt", "mt_squeeze", "mt_stack", "mt_sub", "mt_sum", "mt_sum_dim", "mt_tanh",
+    "mt_to_device", "mt_to_dtype", "mt_to_string", "mt_topk_indices", "mt_transpose",
+    "mt_unsqueeze", "mt_weights_count", "mt_weights_free", "mt_weights_get",
+    "mt_weights_get_stored", "mt_weights_name", "mt_weights_open", "mt_weights_writer_add",
+    "mt_weights_writer_free", "mt_weights_writer_new", "mt_weights_writer_save", "mt_zero_grad",
+    "mt_zeros"
   ]
 
 -- --- calling the shim --------------------------------------------------------
@@ -224,6 +249,17 @@ fun intCall (name : String) (args : [Arg]) =
 
 fun floatCall (name : String) (args : [Arg]) =
   let x = ok (Ffi.callFloat (sym name) args) in
+  let _ = check name in
+  x
+
+-- A float-answering call whose leading arguments are tensors.
+fun floatListCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
+  let f = sym name in
+  let answer =
+    withInts (V.map rawAddress ts) (\p ->
+      Ffi.callFloat f (V.append [ptr p, int (V.length ts)] rest))
+  in
+  let x = ok answer in
   let _ = check name in
   x
 
@@ -300,6 +336,23 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
       let _ = intCall "mt_set_grad_enabled" [int previous] in
       raise why
 
+-- How `Float32` matrix products may run on CUDA: "highest", strict float32
+-- and libtorch's default; "high", TensorFloat-32, several times faster on an
+-- A100 or later; or "medium", bfloat16 inside. For the whole process: call it
+-- once, before training.
+@pub fun setFloat32MatmulPrecision (precision : String) =
+  unitCall "mt_set_float32_matmul_precision" [Arg.String precision]
+
+-- Run `body` under autocast on `device`: the operations libtorch lists for it
+-- (matrix products, convolutions, attention) run in the floating `dtype`,
+-- `BFloat16` or `Float16`, while the rest stay as they are. Nests; what was
+-- set before comes back after, a raise too.
+@pub fun autocast (d : Device) (dtype : Dtype) body =
+  let _ = unitCall "mt_autocast_enter" [int (deviceCode d), int (dtypeCode dtype)] in
+  match toResult body with
+  | Ok answer -> let _ = unitCall "mt_autocast_exit" [] in answer
+  | Err why -> let _ = unitCall "mt_autocast_exit" [] in raise why
+
 -- --- creation ----------------------------------------------------------------
 --
 -- A new tensor is `Float32` on the CPU unless the function says otherwise; `to`
@@ -314,6 +367,10 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 
 -- Standard normal samples.
 @pub fun randn (shape : [Int]) = shapedCall "mt_randn" shape [int 0]
+
+-- Standard normal samples made on `d` by its own generator: no copy from the
+-- CPU, but a seed gives different values on different devices.
+@pub fun randnOn (d : Device) (shape : [Int]) = shapedCall "mt_randn_on" shape [int (deviceCode d)]
 
 -- Uniform samples in [0, 1).
 @pub fun rand (shape : [Int]) = shapedCall "mt_rand" shape [int 0]
@@ -346,6 +403,29 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
       withInts shape (\dims ->
         Ffi.callPtr f [ptr values, int (V.length xs), ptr dims, int (V.length shape), int 0]))
   in tensorOf "fromInts" (ok answer)
+
+-- A tensor of `shape` and `dtype` whose little-endian bytes are `bytes`, which
+-- must be exactly as many as it holds: a `UInt8` image is one byte a pixel and
+-- channel, a `Float32` four bytes an element.
+@pub fun fromBytes (shape : [Int]) (d : Dtype) (bytes : #[UInt8]) =
+  let f = sym "mt_from_bytes" in
+  let xs = V.map toInt64 (V.fromArray bytes) in
+  let n = V.length xs in
+  let answer =
+    Ffi.withBuffer (n + 1) (\values ->
+      match Ffi.writeInts values 1 xs with
+      | Err why -> Err why
+      | Ok _ ->
+          withInts shape (\dims ->
+            Ffi.callPtr f [
+              ptr values,
+              int n,
+              ptr dims,
+              int (V.length shape),
+              int (dtypeCode d),
+              int 0
+            ]))
+  in tensorOf "fromBytes" (ok answer)
 
 -- --- inspection --------------------------------------------------------------
 
@@ -401,6 +481,24 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
   let _ = check "toInts" in
   xs
 
+-- The size of the tensor's data in bytes, in its own dtype.
+@pub fun nbytes (t : Tensor) = intCall "mt_nbytes" [raw t]
+
+-- The tensor's data as little-endian bytes in its own dtype, row-major, from
+-- a copy on the CPU: what `fromBytes` takes back.
+@pub fun toBytes (t : Tensor) =
+  let f = sym "mt_copy_bytes" in
+  let n = nbytes t in
+  let answer =
+    Ffi.withBuffer (n + 1) (\p ->
+      match Ffi.callInt f [raw t, ptr p, int n] with
+      | Err why -> Err why
+      | Ok copied -> Ffi.readUnsigned p 1 copied)
+  in
+  let xs = ok answer in
+  let _ = check "toBytes" in
+  V.toArray (V.map toUInt8 xs)
+
 -- The tensor as PyTorch prints it.
 @pub fun toString (t : Tensor) =
   let f = sym "mt_to_string" in
@@ -453,6 +551,13 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 @pub fun narrow (dim : Int) (start : Int) (length : Int) (t : Tensor) =
   tensorCall "mt_narrow" [raw t, int dim, int start, int length]
 
+-- The dimensions of `t` in the order `dims` names them: `permute [0, 2, 3, 1]`
+-- takes (N, C, H, W) to (N, H, W, C).
+@pub fun permute (dims : [Int]) (t : Tensor) =
+  let f = sym "mt_permute" in
+  let answer = withInts dims (\p -> Ffi.callPtr f [raw t, ptr p, int (V.length dims)]) in
+  tensorOf "permute" (ok answer)
+
 -- --- arithmetic --------------------------------------------------------------
 --
 -- Elementwise, with PyTorch's broadcasting.
@@ -478,6 +583,10 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 @pub fun powScalar (exponent : Float) (a : Tensor) =
   tensorCall "mt_pow_scalar" [raw a, float exponent]
 
+-- Every element held between `lo` and `hi`.
+@pub fun clamp (lo : Float) (hi : Float) (a : Tensor) =
+  tensorCall "mt_clamp" [raw a, float lo, float hi]
+
 @pub fun neg (a : Tensor) = tensorCall "mt_neg" [raw a]
 
 @pub fun exp (a : Tensor) = tensorCall "mt_exp" [raw a]
@@ -495,6 +604,9 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 @pub fun relu (a : Tensor) = tensorCall "mt_relu" [raw a]
 
 @pub fun gelu (a : Tensor) = tensorCall "mt_gelu" [raw a]
+
+-- `x * sigmoid x`.
+@pub fun silu (a : Tensor) = tensorCall "mt_silu" [raw a]
 
 @pub fun sin (a : Tensor) = tensorCall "mt_sin" [raw a]
 
@@ -548,6 +660,52 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 @pub fun layerNorm (weight : Tensor) (bias : Tensor) (input : Tensor) =
   tensorCall "mt_layer_norm" [raw input, raw weight, raw bias, float 0.00001]
 
+-- Divide by the root mean square over the trailing dimensions `weight` has,
+-- plus `eps`, and scale by `weight`.
+@pub fun rmsNorm (weight : Tensor) (eps : Float) (input : Tensor) =
+  tensorCall "mt_rms_norm" [raw input, raw weight, float eps]
+
+-- Normalize each of `groups` groups of channels, dimension 1, then scale and
+-- shift each channel by `weight` and `bias`.
+@pub fun groupNorm (groups : Int) (weight : Tensor) (bias : Tensor) (input : Tensor) =
+  tensorCall "mt_group_norm" [raw input, int groups, raw weight, raw bias, float 0.00001]
+
+-- A 2-D convolution of `input` (N, C, H, W) by `weight` (out, C / groups, kH,
+-- kW), with the same `stride` and `padding` on both spatial dimensions.
+@pub fun conv2d
+    (weight : Tensor)
+    (bias : Maybe Tensor)
+    (stride : Int)
+    (padding : Int)
+    (groups : Int)
+    (input : Tensor) =
+  let b = match bias with | Just t -> raw t | None -> ptr Ffi.null in
+  tensorCall "mt_conv2d" [raw input, raw weight, b, int stride, int padding, int groups]
+
+-- The transpose of `conv2d`, for upsampling: `weight` is (C, out / groups, kH,
+-- kW), and `outputPadding` adds to one side of the output.
+@pub fun convTranspose2d
+    (weight : Tensor)
+    (bias : Maybe Tensor)
+    (stride : Int)
+    (padding : Int)
+    (outputPadding : Int)
+    (groups : Int)
+    (input : Tensor) =
+  let b = match bias with | Just t -> raw t | None -> ptr Ffi.null in
+  tensorCall "mt_conv_transpose2d" [
+    raw input, raw weight, b, int stride, int padding, int outputPadding, int groups
+  ]
+
+-- The mean of each `kernel` by `kernel` window, `stride` apart.
+@pub fun avgPool2d (kernel : Int) (stride : Int) (input : Tensor) =
+  tensorCall "mt_avg_pool2d" [raw input, int kernel, int stride]
+
+-- `input` (N, C, H, W) resized to `height` by `width`; `Bilinear` does not
+-- align corners, as PyTorch does by default.
+@pub fun interpolate (mode : Interpolation) (height : Int) (width : Int) (input : Tensor) =
+  tensorCall "mt_interpolate" [raw input, int height, int width, flag (mode == Bilinear)]
+
 @pub fun dropout (p : Float) (training : Bool) (input : Tensor) =
   tensorCall "mt_dropout" [raw input, float p, flag training]
 
@@ -591,6 +749,16 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 -- `t *= other`, in place and outside the gradient graph.
 @pub fun mulInPlace (other : Tensor) (t : Tensor) = unitCall "mt_mul_inplace" [raw t, raw other]
 
+-- `t += weight * (end - t)`, in place and outside the gradient graph: an
+-- exponential moving average of weights is `lerpInPlace 0.001 live ema`.
+@pub fun lerpInPlace (weight : Float) (end : Tensor) (t : Tensor) =
+  unitCall "mt_lerp_inplace" [raw t, raw end, float weight]
+
+-- Scale the gradients of `params` together so their total 2-norm is at most
+-- `maxNorm`; answers the norm they had before.
+@pub fun clipGradNorm (maxNorm : Float) (params : [Tensor]) =
+  floatListCall "mt_clip_grad_norm" params [float maxNorm]
+
 -- --- optimizers --------------------------------------------------------------
 --
 -- An optimizer holds its parameters, so they stay alive until `freeOptimizer`
@@ -625,6 +793,11 @@ fun rawOptimizer (o : Optimizer) : Arg = match o with | Optimizer p -> Arg.Ptr p
 -- Clear every parameter's gradient.
 @pub fun zeroGrads (o : Optimizer) = unitCall "mt_optim_zero_grad" [rawOptimizer o]
 
+-- Set the learning rate of every parameter, keeping the optimizer's state
+-- (AdamW's moments): the way to warm up or decay it.
+@pub fun setLearningRate (o : Optimizer) (lr : Float) =
+  unitCall "mt_optim_set_lr" [rawOptimizer o, float lr]
+
 @pub fun freeOptimizer (o : Optimizer) = unitCall "mt_optim_free" [rawOptimizer o]
 
 -- --- weight files ------------------------------------------------------------
@@ -649,11 +822,39 @@ fun rawWeights (w : Weights) : Arg = match w with | Weights p -> Arg.Ptr p
     (V.range 0 (intCall "mt_weights_count" [rawWeights w]))
 
 -- The named tensor, on the CPU: `Float32` if it is stored as any float but
--- `Float64`, and `Int64` if it is stored as any integer.
+-- `Float64`, `UInt8` if stored as bytes, and `Int64` if stored as any other
+-- integer.
 @pub fun weight (w : Weights) (name : String) =
   tensorCall "mt_weights_get" [rawWeights w, Arg.String name]
 
+-- The named tensor, on the CPU, in the dtype it is stored as: `BFloat16` and
+-- `Float16` stay as they are. A stored 8-, 16- or 32-bit signed integer is
+-- `Int64`, having no dtype here.
+@pub fun storedWeight (w : Weights) (name : String) =
+  tensorCall "mt_weights_get_stored" [rawWeights w, Arg.String name]
+
 @pub fun closeWeights (w : Weights) = unitCall "mt_weights_free" [rawWeights w]
+
+-- Write `tensors` to a `.safetensors` file at `path`, each under its name and in
+-- its own dtype, in the order given. The file is written beside `path` and
+-- renamed over it, so one being replaced is never left half written.
+@pub fun saveWeights (path : String) (tensors : [(String, Tensor)]) =
+  let p = ok (Ffi.callPtr (sym "mt_weights_writer_new") []) in
+  let _ = check "saveWeights" in
+  let writer = ptr p in
+  let written =
+    toResult (\() ->
+      let _ =
+        V.foldl
+          (\_ (name, t) -> unitCall "mt_weights_writer_add" [writer, Arg.String name, raw t])
+          ()
+          tensors
+      in unitCall "mt_weights_writer_save" [writer, Arg.String path])
+  in
+  let _ = unitCall "mt_weights_writer_free" [writer] in
+  match written with
+  | Ok _ -> ()
+  | Err why -> raise "saveWeights: ${why}"
 
 -- --- tests -------------------------------------------------------------------
 --
@@ -671,6 +872,7 @@ fun near (a : Float) (b : Float) : Bool = a - b < 0.0001 and b - a < 0.0001
 
 @test fun codesRoundTrip () =
   let _ = assertEq (dtypeOfCode (dtypeCode Int64)) (Just Int64) "dtype" in
+  let _ = assertEq (dtypeOfCode (dtypeCode Float16)) (Just Float16) "a dtype added after Bool" in
   let _ = assertEq (deviceOfCode (deviceCode Mps)) (Just Mps) "device" in
   assertEq (dtypeOfCode 9) None "an unknown code is no dtype"
 
@@ -931,7 +1133,7 @@ fun fitLine makeOptimizer (steps : Int) =
               | Err _ -> True)
             functionNames)
   in assertEq
-       (missing, V.length functionNames > 90)
+       (missing, V.length functionNames > 115)
        (Ok [], True)
        "each name resolves, and the list is the whole header"
 
@@ -952,3 +1154,167 @@ fun fitLine makeOptimizer (steps : Int) =
        got
        (Ok ([1, 3, 2, 0], [9.0, 7.0, 8.0, 6.0], [1, 1, 1, 1, 0], [2.0, 18.0, 12.0, 4.0]))
        "top two of each row, their values, how often each column was chosen, and a product in place"
+
+@test fun weightsAreSavedInTheirOwnDtypesAndReadBack () =
+  let path = "shim/build/test-saved.safetensors" in
+  let got =
+    torch (\() ->
+      let pixels = fromBytes [2, 3] UInt8 #[0, 1, 2, 253, 254, 255] in
+      let half = cast BFloat16 (fromFloats [2] [1.5, 0.0 - 2.0]) in
+      let _ =
+        saveWeights path [
+          ("pixels", pixels),
+          ("half", half),
+          ("ids", fromInts [2] [7, 0 - 8]),
+          ("mask", eq (arange 0 2) (arange 0 2)),
+          ("wide", cast Float64 (scalar 0.5))
+        ]
+      in
+      let w = openWeights path in
+      let back = weight w "pixels" in
+      let answer =
+        (
+          weightNames w,
+          (dtype back, shape back, toInts back),
+          (
+            dtype (weight w "half"),
+            dtype (storedWeight w "half"),
+            toFloats (storedWeight w "half")
+          ),
+          (toInts (weight w "ids"), dtype (weight w "mask"), dtype (weight w "wide")),
+          match toResult (\() -> saveWeights path [("same", half), ("same", half)]) with
+          | Err why -> S.contains "two tensors are named same" why
+          | Ok _ -> False
+        )
+      in
+      let _ = closeWeights w in
+      answer)
+  in assertEq
+       got
+       (Ok (
+          ["pixels", "half", "ids", "mask", "wide"],
+          (UInt8, [2, 3], [0, 1, 2, 253, 254, 255]),
+          (Float32, BFloat16, [1.5, 0.0 - 2.0]),
+          ([7, 0 - 8], Bool, Float64),
+          True
+        ))
+       "bytes stay bytes, bfloat16 widens unless asked not to, and a repeated name is an Err"
+
+@test fun bytesGoInAndComeOutAsTheyAreStored () =
+  let got =
+    torch (\() ->
+      let one = fromBytes [1] Float32 #[0, 0, 128, 63] in
+      let image = fromBytes [1, 2, 2] UInt8 #[10, 20, 30, 40] in
+      (
+        toFloats one,
+        V.map toInt64 (V.fromArray (toBytes (fromFloats [1] [2.0]))),
+        nbytes image,
+        V.map toInt64 (V.fromArray (toBytes (permute [0, 2, 1] image))),
+        match toResult (\() -> fromBytes [3] UInt8 #[1, 2]) with
+        | Err why -> S.contains "2 bytes" why
+        | Ok _ -> False
+      ))
+  in assertEq
+       got
+       (Ok ([1.0], [0, 0, 0, 64], 4, [10, 30, 20, 40], True))
+       "1.0 and 2.0 as little-endian floats, and a transposed image copied contiguously"
+
+@test fun theSmallOperationsDoWhatPyTorchDoes () =
+  let got =
+    torch (\() ->
+      let x = fromFloats [4] [0.0 - 2.0, 0.0, 1.0, 3.0] in
+      let ema = zeros [4] in
+      let _ = lerpInPlace 0.25 x ema in
+      (
+        shape (permute [2, 0, 1] (zeros [2, 3, 4])),
+        toFloats (clamp (0.0 - 1.0) 2.0 x),
+        near (item (sum (silu (fromFloats [2] [0.0, 1.0])))) 0.7310586,
+        V.map
+          (\v -> near v 1.0)
+          (toFloats (abs (rmsNorm (ones [2]) 0.0 (fromFloats [2, 2] [3.0, 0.0 - 3.0, 2.0, 2.0])))),
+        shape (randnOn Cpu [2, 3]),
+        toFloats ema
+      ))
+  in assertEq
+       got
+       (Ok (
+          [4, 2, 3],
+          [0.0 - 1.0, 0.0, 1.0, 2.0],
+          True,
+          [True, True, True, True],
+          [2, 3],
+          [0.0 - 0.5, 0.0, 0.25, 0.75]
+        ))
+       "permute, clamp, silu, rmsNorm, randnOn and an average in place"
+
+@test fun theLearningRateChangesAndGradientsAreClipped () =
+  let got =
+    torch (\() ->
+      let p = requireGrad (zeros [2]) in
+      let _ = backward (sum (mul p (fromFloats [2] [3.0, 4.0]))) in
+      let norm = clipGradNorm 1.0 [p] in
+      let opt = sgd 1.0 [p] in
+      let _ = setLearningRate opt 0.5 in
+      let _ = step opt in
+      let _ = freeOptimizer opt in
+      (
+        near norm 5.0,
+        V.map (\v -> near v 0.0) (V.zipWith sub' (toFloats p) [0.0 - 0.3, 0.0 - 0.4])
+      ))
+  in assertEq
+       got
+       (Ok (True, [True, True]))
+       "the norm before, then a half step along the clipped gradient"
+
+fun sub' (a : Float) (b : Float) : Float = a - b
+
+@test fun autocastRunsMatrixProductsInTheDtypeAsked () =
+  let got =
+    torch (\() ->
+      let a = ones [2, 2] in
+      let _ = setFloat32MatmulPrecision "high" in
+      let _ = setFloat32MatmulPrecision "highest" in
+      let badPrecision = toResult (\() -> setFloat32MatmulPrecision "fast") in
+      let inside = autocast Cpu BFloat16 (\() -> dtype (matmul a a)) in
+      let raised = toResult (\() -> autocast Cpu BFloat16 (\() -> matmul a (ones [3, 3]))) in
+      (
+        inside,
+        dtype (matmul a a),
+        match raised with | Err _ -> True | Ok _ -> False,
+        dtype (matmul a a),
+        match badPrecision with
+        | Err why -> S.contains "not fast" why
+        | Ok _ -> False
+      ))
+  in assertEq
+       got
+       (Ok (BFloat16, Float32, True, Float32, True))
+       "inside, after, and after a raise; and a precision that is not one is an Err"
+
+@test fun imagesAreConvolvedNormalizedPooledAndResized () =
+  let got =
+    torch (\() ->
+      let image = reshape [1, 1, 2, 2] (fromFloats [4] [1.0, 2.0, 3.0, 4.0]) in
+      let features = conv2d (ones [4, 1, 3, 3]) (Just (zeros [4])) 1 1 1 image in
+      let grouped = groupNorm 2 (ones [4]) (zeros [4]) features in
+      (
+        shape features,
+        toFloats (narrow 1 0 1 features),
+        near (item (mean grouped)) 0.0,
+        shape (convTranspose2d (ones [4, 2, 2, 2]) None 2 0 0 1 features),
+        toFloats (avgPool2d 2 2 image),
+        toFloats (interpolate Nearest 2 4 (reshape [1, 1, 1, 2] (fromFloats [2] [1.0, 2.0]))),
+        shape (interpolate Bilinear 4 4 image)
+      ))
+  in assertEq
+       got
+       (Ok (
+          [1, 4, 2, 2],
+          [10.0, 10.0, 10.0, 10.0],
+          True,
+          [1, 2, 4, 4],
+          [2.5],
+          [1.0, 1.0, 2.0, 2.0, 1.0, 1.0, 2.0, 2.0],
+          [1, 1, 4, 4]
+        ))
+       "a 3x3 sum, normalized groups, an upsampling, an average and two resizes"

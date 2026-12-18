@@ -61,7 +61,7 @@ Then depend on the package:
 
 ```toml
 [dependencies]
-Torch = { git = "https://github.com/meadow-lang/MeadowTorch", version = "0.7.0" }
+Torch = { git = "https://github.com/meadow-lang/MeadowTorch", version = "0.8.0" }
 
 [profile.debug]
 threads = 1
@@ -90,15 +90,27 @@ At run time `T.run` opens the first of: `$MEADOW_TORCH_LIB` if set; otherwise
 
 ## What is covered
 
-Creation (`zeros`, `ones`, `full`, `randn`, `rand`, `arange`, `scalar`,
-`fromFloats`, `fromInts`), inspection and reading back, device and dtype
-conversion, shape operations, broadcasting arithmetic, linear solves, reductions, `linear`,
-`embedding`, `layerNorm`, `dropout`, `attention`, `crossEntropy` (with ignored targets), `mseLoss`,
-autograd, the SGD and AdamW optimizers, and reading tensors from a
-`.safetensors` file (`openWeights`, `weight`). `src/Lib.mw` is the reference.
+Creation (`zeros`, `ones`, `full`, `randn`, `randnOn`, `rand`, `arange`,
+`scalar`, `fromFloats`, `fromInts`, `fromBytes`), inspection and reading back
+(`toFloats`, `toInts`, `toBytes`), device and dtype conversion over `Float32`,
+`Float64`, `Int64`, `Bool`, `UInt8`, `BFloat16` and `Float16`, shape operations
+(`permute` among them), broadcasting arithmetic, `clamp`, linear solves,
+reductions, `linear`, `embedding`, `layerNorm`, `rmsNorm`, `groupNorm`,
+`dropout`, `attention`, `silu`, `conv2d`, `convTranspose2d`, `avgPool2d`,
+`interpolate` (nearest and bilinear), `crossEntropy` (with ignored targets),
+`mseLoss`, autograd, `clipGradNorm`, the SGD and AdamW optimizers with
+`setLearningRate` for schedules, `lerpInPlace` for a moving average of weights,
+`autocast` for mixed precision, `setFloat32MatmulPrecision` for TensorFloat-32, and `.safetensors` files: reading one
+(`openWeights`, `weight`, `storedWeight`) and writing one in each tensor's own
+dtype (`saveWeights`). `src/Lib.mw` is the reference.
 
-Not yet: saving weights, operator overloading on tensors, and anything else in
-libtorch that the shim does not expose.
+`fromBytes` and `toBytes` cross into Meadow a byte at a time, as `Std.Ffi` has
+no way to hand over a whole `#[UInt8]`: fine for an image, slow for megabytes.
+Data that only moves between files and tensors, a dataset shard or a
+checkpoint, goes through `saveWeights` and `weight`, which stay in C.
+
+Not yet: an optimizer's state in a file, operator overloading on tensors, and
+anything else in libtorch that the shim does not expose.
 
 ## Developing
 
