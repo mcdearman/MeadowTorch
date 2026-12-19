@@ -697,6 +697,10 @@ mt_tensor mt_argmax(mt_tensor a, int64_t dim, int64_t keepdim) {
   return guard_tensor([&] { return get(a).argmax(dim, keepdim != 0); });
 }
 MT_UNARY(mt_amax, x.amax())
+MT_UNARY(mt_amin, x.amin())
+mt_tensor mt_amin_dim(mt_tensor a, int64_t dim, int64_t keepdim) {
+  return guard_tensor([&] { return get(a).amin(dim, keepdim != 0); });
+}
 mt_tensor mt_amax_dim(mt_tensor a, int64_t dim, int64_t keepdim) {
   return guard_tensor([&] { return get(a).amax(dim, keepdim != 0); });
 }
@@ -716,6 +720,30 @@ mt_tensor mt_log_softmax(mt_tensor a, int64_t dim) {
 // --- comparison --------------------------------------------------------------
 
 MT_BINARY(mt_eq, x == y)
+MT_BINARY(mt_lt, x < y)
+MT_BINARY(mt_le, x <= y)
+MT_BINARY(mt_gt, x > y)
+MT_BINARY(mt_ge, x >= y)
+mt_tensor mt_compare_scalar(mt_tensor a, double s, int64_t op) {
+  return guard_tensor([&] {
+    const torch::Tensor &x = get(a);
+    switch (op) {
+    case 0: return x < s;
+    case 1: return x <= s;
+    case 2: return x > s;
+    case 3: return x >= s;
+    }
+    throw std::invalid_argument("unknown comparison " + std::to_string(op));
+  });
+}
+mt_tensor mt_where(mt_tensor cond, mt_tensor a, mt_tensor b) {
+  return guard_tensor([&] { return torch::where(get(cond), get(a), get(b)); });
+}
+MT_UNARY(mt_isfinite, torch::isfinite(x))
+MT_UNARY(mt_isnan, torch::isnan(x))
+mt_tensor mt_nan_to_num(mt_tensor a, double nan, double posinf, double neginf) {
+  return guard_tensor([&] { return torch::nan_to_num(get(a), nan, posinf, neginf); });
+}
 int64_t mt_allclose(mt_tensor a, mt_tensor b, double rtol, double atol) {
   return guard<int64_t>(0, [&] { return torch::allclose(get(a), get(b), rtol, atol) ? 1 : 0; });
 }
@@ -745,12 +773,22 @@ mt_tensor mt_layer_norm_shape(mt_tensor input, const int64_t *shape, int64_t ndi
     return torch::layer_norm(get(input), shape_of(shape, ndim), w, b, eps);
   });
 }
-mt_tensor mt_pad(mt_tensor input, int64_t left, int64_t right, int64_t top, int64_t bottom, int64_t replicate) {
+mt_tensor mt_pad(mt_tensor input, int64_t left, int64_t right, int64_t top, int64_t bottom, int64_t mode) {
   return guard_tensor([&] {
     namespace F = torch::nn::functional;
     auto opts = F::PadFuncOptions({left, right, top, bottom});
-    if (replicate != 0) opts.mode(torch::kReplicate);
+    switch (mode) {
+    case 0: break;
+    case 1: opts.mode(torch::kReplicate); break;
+    case 2: opts.mode(torch::kReflect); break;
+    default: throw std::invalid_argument("unknown padding mode " + std::to_string(mode));
+    }
     return F::pad(get(input), opts);
+  });
+}
+mt_tensor mt_max_pool2d(mt_tensor input, int64_t kernel, int64_t stride, int64_t padding) {
+  return guard_tensor([&] {
+    return torch::max_pool2d(get(input), {kernel, kernel}, {stride, stride}, {padding, padding});
   });
 }
 mt_tensor mt_rms_norm(mt_tensor input, mt_tensor weight, double eps) {
