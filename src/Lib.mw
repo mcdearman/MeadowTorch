@@ -106,7 +106,7 @@ use Interpolation.*
 
 -- What `pad` fills the new border with.
 @derive(Debug, PartialEq)
-@pub data Padding = Zeros | Replicate
+@pub data Padding = Zeros | Replicate | Reflect
 
 use Padding.*
 
@@ -184,29 +184,31 @@ fun withShim (lib : Library) body =
 def functionNames =
   [
     "mt_abs", "mt_adamw", "mt_add", "mt_add_inplace", "mt_add_scalar", "mt_allclose", "mt_amax",
-    "mt_amax_dim", "mt_arange", "mt_argmax", "mt_attention", "mt_attention_masked",
-    "mt_autocast_enter", "mt_autocast_exit", "mt_avg_pool2d", "mt_backward", "mt_bincount",
-    "mt_cat", "mt_clamp", "mt_clear_error", "mt_clip_grad_norm", "mt_clone", "mt_conv2d",
-    "mt_conv_transpose2d", "mt_copy_bytes", "mt_copy_f64", "mt_copy_i64", "mt_cos",
-    "mt_cross_entropy", "mt_cross_entropy_ignoring", "mt_cuda_available", "mt_detach", "mt_device",
-    "mt_div", "mt_dropout", "mt_dtype", "mt_embedding", "mt_eq", "mt_exp", "mt_free",
-    "mt_from_bytes", "mt_from_f64", "mt_from_i64", "mt_full", "mt_gather", "mt_gelu",
-    "mt_gelu_tanh", "mt_grad", "mt_group_norm", "mt_index_select", "mt_interpolate", "mt_item_f64",
-    "mt_item_i64", "mt_keep", "mt_last_error", "mt_last_error_len", "mt_layer_norm",
-    "mt_layer_norm_shape", "mt_lerp_inplace", "mt_linear", "mt_live_tensors", "mt_log",
-    "mt_log_softmax", "mt_manual_seed", "mt_matmul", "mt_mean", "mt_mean_dim", "mt_mps_allocated",
-    "mt_mps_available", "mt_mse_loss", "mt_mul", "mt_mul_inplace", "mt_mul_scalar", "mt_narrow",
-    "mt_nbytes", "mt_ndim", "mt_neg", "mt_numel", "mt_ones", "mt_optim_free", "mt_optim_set_lr",
-    "mt_optim_step", "mt_optim_zero_grad", "mt_pad", "mt_permute", "mt_pow_scalar", "mt_rand",
-    "mt_randn", "mt_randn_on", "mt_relu", "mt_requires_grad", "mt_reshape", "mt_rms_norm",
-    "mt_rsqrt", "mt_scalar_f64", "mt_scope_enter", "mt_scope_exit", "mt_scope_size",
-    "mt_set_float32_matmul_precision", "mt_set_grad_enabled", "mt_set_requires_grad", "mt_sgd",
-    "mt_sigmoid", "mt_silu", "mt_sin", "mt_size", "mt_softmax", "mt_solve", "mt_sqrt", "mt_squeeze",
-    "mt_stack", "mt_sub", "mt_sum", "mt_sum_dim", "mt_tanh", "mt_to_device", "mt_to_dtype",
-    "mt_to_string", "mt_topk_indices", "mt_transpose", "mt_unsqueeze", "mt_weights_count",
-    "mt_weights_free", "mt_weights_get", "mt_weights_get_stored", "mt_weights_name",
-    "mt_weights_open", "mt_weights_writer_add", "mt_weights_writer_free", "mt_weights_writer_new",
-    "mt_weights_writer_save", "mt_zero_grad", "mt_zeros"
+    "mt_amax_dim", "mt_amin", "mt_amin_dim", "mt_arange", "mt_argmax", "mt_attention",
+    "mt_attention_masked", "mt_autocast_enter", "mt_autocast_exit", "mt_avg_pool2d", "mt_backward",
+    "mt_bincount", "mt_cat", "mt_clamp", "mt_clear_error", "mt_clip_grad_norm", "mt_clone",
+    "mt_compare_scalar", "mt_conv2d", "mt_conv_transpose2d", "mt_copy_bytes", "mt_copy_f64",
+    "mt_copy_i64", "mt_cos", "mt_cross_entropy", "mt_cross_entropy_ignoring", "mt_cuda_available",
+    "mt_detach", "mt_device", "mt_div", "mt_dropout", "mt_dtype", "mt_embedding", "mt_eq", "mt_exp",
+    "mt_free", "mt_from_bytes", "mt_from_f64", "mt_from_i64", "mt_full", "mt_gather", "mt_ge",
+    "mt_gelu", "mt_gelu_tanh", "mt_grad", "mt_group_norm", "mt_gt", "mt_index_select",
+    "mt_interpolate", "mt_isfinite", "mt_isnan", "mt_item_f64", "mt_item_i64", "mt_keep",
+    "mt_last_error", "mt_last_error_len", "mt_layer_norm", "mt_layer_norm_shape", "mt_le",
+    "mt_lerp_inplace", "mt_linear", "mt_live_tensors", "mt_log", "mt_log_softmax", "mt_lt",
+    "mt_manual_seed", "mt_matmul", "mt_max_pool2d", "mt_mean", "mt_mean_dim", "mt_mps_allocated",
+    "mt_mps_available", "mt_mse_loss", "mt_mul", "mt_mul_inplace", "mt_mul_scalar", "mt_nan_to_num",
+    "mt_narrow", "mt_nbytes", "mt_ndim", "mt_neg", "mt_numel", "mt_ones", "mt_optim_free",
+    "mt_optim_set_lr", "mt_optim_step", "mt_optim_zero_grad", "mt_pad", "mt_permute",
+    "mt_pow_scalar", "mt_rand", "mt_randn", "mt_randn_on", "mt_relu", "mt_requires_grad",
+    "mt_reshape", "mt_rms_norm", "mt_rsqrt", "mt_scalar_f64", "mt_scope_enter", "mt_scope_exit",
+    "mt_scope_size", "mt_set_float32_matmul_precision", "mt_set_grad_enabled",
+    "mt_set_requires_grad", "mt_sgd", "mt_sigmoid", "mt_silu", "mt_sin", "mt_size", "mt_softmax",
+    "mt_solve", "mt_sqrt", "mt_squeeze", "mt_stack", "mt_sub", "mt_sum", "mt_sum_dim", "mt_tanh",
+    "mt_to_device", "mt_to_dtype", "mt_to_string", "mt_topk_indices", "mt_transpose",
+    "mt_unsqueeze", "mt_weights_count", "mt_weights_free", "mt_weights_get",
+    "mt_weights_get_stored", "mt_weights_name", "mt_weights_open", "mt_weights_writer_add",
+    "mt_weights_writer_free", "mt_weights_writer_new", "mt_weights_writer_save", "mt_where",
+    "mt_zero_grad", "mt_zeros"
   ]
 
 -- --- calling the shim --------------------------------------------------------
@@ -644,6 +646,12 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 -- The largest along `dim`, which is dropped.
 @pub fun amaxDim (dim : Int) (a : Tensor) = tensorCall "mt_amax_dim" [raw a, int dim, int 0]
 
+-- The smallest element, as a zero-dimensional tensor.
+@pub fun amin (a : Tensor) = tensorCall "mt_amin" [raw a]
+
+-- The smallest along `dim`, which is dropped.
+@pub fun aminDim (dim : Int) (a : Tensor) = tensorCall "mt_amin_dim" [raw a, int dim, int 0]
+
 -- The positions of the `k` largest elements along `dim`, largest first.
 @pub fun topkIndices (k : Int) (dim : Int) (a : Tensor) =
   tensorCall "mt_topk_indices" [raw a, int k, int dim]
@@ -659,6 +667,39 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 
 -- Elementwise equality, as a `Bool` tensor.
 @pub fun eq (a : Tensor) (b : Tensor) = tensorCall "mt_eq" [raw a, raw b]
+
+-- Elementwise `a < b`, `a <= b`, `a > b` and `a >= b`, as `Bool` tensors.
+@pub fun lt (a : Tensor) (b : Tensor) = tensorCall "mt_lt" [raw a, raw b]
+
+@pub fun le (a : Tensor) (b : Tensor) = tensorCall "mt_le" [raw a, raw b]
+
+@pub fun gt (a : Tensor) (b : Tensor) = tensorCall "mt_gt" [raw a, raw b]
+
+@pub fun ge (a : Tensor) (b : Tensor) = tensorCall "mt_ge" [raw a, raw b]
+
+-- Each element of `a` against `s`: `ltScalar 0.5 a` is `a < 0.5`.
+@pub fun ltScalar (s : Float) (a : Tensor) = tensorCall "mt_compare_scalar" [raw a, float s, int 0]
+
+@pub fun leScalar (s : Float) (a : Tensor) = tensorCall "mt_compare_scalar" [raw a, float s, int 1]
+
+@pub fun gtScalar (s : Float) (a : Tensor) = tensorCall "mt_compare_scalar" [raw a, float s, int 2]
+
+@pub fun geScalar (s : Float) (a : Tensor) = tensorCall "mt_compare_scalar" [raw a, float s, int 3]
+
+-- The elements of `a` where the `Bool` tensor `cond` holds and of `b`
+-- elsewhere, broadcasting all three.
+@pub fun selectWhere (cond : Tensor) (a : Tensor) (b : Tensor) =
+  tensorCall "mt_where" [raw cond, raw a, raw b]
+
+-- Whether each element is finite: neither infinite nor NaN.
+@pub fun isFinite (a : Tensor) = tensorCall "mt_isfinite" [raw a]
+
+@pub fun isNan (a : Tensor) = tensorCall "mt_isnan" [raw a]
+
+-- NaN, positive infinity and negative infinity replaced by `nan`, `posinf`
+-- and `neginf`.
+@pub fun nanToNum (nan : Float) (posinf : Float) (neginf : Float) (a : Tensor) =
+  tensorCall "mt_nan_to_num" [raw a, float nan, float posinf, float neginf]
 
 -- Whether every element of `a` is within `tolerance` of `b`'s.
 @pub fun allclose (tolerance : Float) (a : Tensor) (b : Tensor) =
@@ -695,8 +736,9 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
     withInts shape (\p -> Ffi.callPtr f [raw input, ptr p, int (V.length shape), w, b, float eps])
   in tensorOf "layerNormWith" (ok answer)
 
--- Pad the last two dimensions: `left` and `right` columns on the last, `top`
--- and `bottom` rows on the one before, as `torch.nn.functional.pad` does with
+-- Pad the last two dimensions with zeros, copies of the edge, or its
+-- reflection: `left` and `right` columns on the last, `top` and `bottom` rows
+-- on the one before, as `torch.nn.functional.pad` does with
 -- `(left, right, top, bottom)`.
 @pub fun pad
     (mode : Padding)
@@ -705,14 +747,12 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
     (top : Int)
     (bottom : Int)
     (input : Tensor) =
-  tensorCall "mt_pad" [
-    raw input,
-    int left,
-    int right,
-    int top,
-    int bottom,
-    flag (mode == Replicate)
-  ]
+  let code =
+    match mode with
+    | Zeros -> 0
+    | Replicate -> 1
+    | Reflect -> 2
+  in tensorCall "mt_pad" [raw input, int left, int right, int top, int bottom, int code]
 
 -- Divide by the root mean square over the trailing dimensions `weight` has,
 -- plus `eps`, and scale by `weight`.
@@ -754,6 +794,11 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 -- The mean of each `kernel` by `kernel` window, `stride` apart.
 @pub fun avgPool2d (kernel : Int) (stride : Int) (input : Tensor) =
   tensorCall "mt_avg_pool2d" [raw input, int kernel, int stride]
+
+-- The largest of each `kernel` by `kernel` window, `stride` apart, with
+-- `padding` on every side that no window's maximum comes from.
+@pub fun maxPool2d (kernel : Int) (stride : Int) (padding : Int) (input : Tensor) =
+  tensorCall "mt_max_pool2d" [raw input, int kernel, int stride, int padding]
 
 -- `input` (N, C, H, W) resized to `height` by `width`; `Bilinear` does not
 -- align corners, as PyTorch does by default.
@@ -1199,7 +1244,7 @@ fun fitLine makeOptimizer (steps : Int) =
               | Err _ -> True)
             functionNames)
   in assertEq
-       (missing, V.length functionNames > 125)
+       (missing, V.length functionNames > 135)
        (Ok [], True)
        "each name resolves, and the list is the whole header"
 
@@ -1422,3 +1467,48 @@ fun sub' (a : Float) (b : Float) : Float = a - b
           ([4.5], [6.0])
         ))
        "layer norm with eps and without affine, tanh GELU, rsqrt, amax, padding, and masked attention"
+
+@test fun rewardsCompareSelectAndPool () =
+  let got =
+    torch (\() ->
+      let a = fromFloats [4] [1.0, 2.0, 3.0, 4.0] in
+      let b = fromFloats [4] [4.0, 2.0, 2.0, 1.0] in
+      let bad = div (fromFloats [3] [1.0, 0.0, 0.0 - 1.0]) (fromFloats [3] [0.0, 0.0, 0.0]) in
+      let image = reshape [1, 1, 2, 2] a in
+      let bools t = V.map (\n -> n != 0) (toInts t) in
+      (
+        (bools (lt a b), bools (le a b), bools (gt a b), bools (ge a b)),
+        (
+          bools (ltScalar 2.5 a),
+          bools (leScalar 2.0 a),
+          bools (gtScalar 2.0 a),
+          bools (geScalar 3.0 a)
+        ),
+        toFloats (selectWhere (gt a b) a b),
+        (bools (isFinite bad), bools (isNan bad), toFloats (nanToNum 0.0 9.0 (0.0 - 9.0) bad)),
+        (item (amin a), toFloats (aminDim 3 image)),
+        (toFloats (maxPool2d 2 2 0 image), shape (maxPool2d 3 1 1 image)),
+        toFloats (pad Reflect 1 1 0 0 (reshape [1, 1, 1, 3] (fromFloats [3] [1.0, 2.0, 3.0])))
+      ))
+  in assertEq
+       got
+       (Ok (
+          (
+            [True, False, False, False],
+            [True, True, False, False],
+            [False, False, True, True],
+            [False, True, True, True]
+          ),
+          (
+            [True, True, False, False],
+            [True, True, False, False],
+            [False, False, True, True],
+            [False, False, True, True]
+          ),
+          [4.0, 2.0, 3.0, 4.0],
+          ([False, False, False], [False, True, False], [9.0, 0.0, 0.0 - 9.0]),
+          (1.0, [1.0, 3.0]),
+          ([4.0], [1, 1, 2, 2]),
+          [2.0, 1.0, 2.0, 3.0, 2.0]
+        ))
+       "comparisons, where, the non-finite, amin, max pooling and reflection"

@@ -164,6 +164,9 @@ mt_tensor mt_argmax(mt_tensor a, int64_t dim, int64_t keepdim);
 /* The largest element: of the whole tensor, or along `dim`. */
 mt_tensor mt_amax(mt_tensor a);
 mt_tensor mt_amax_dim(mt_tensor a, int64_t dim, int64_t keepdim);
+/* The smallest element: of the whole tensor, or along `dim`. */
+mt_tensor mt_amin(mt_tensor a);
+mt_tensor mt_amin_dim(mt_tensor a, int64_t dim, int64_t keepdim);
 /* The positions of the `k` largest elements along `dim`, largest first. */
 mt_tensor mt_topk_indices(mt_tensor a, int64_t k, int64_t dim);
 /* How often each value 0 .. length-1 occurs in an int64 tensor of any shape. */
@@ -173,6 +176,19 @@ mt_tensor mt_log_softmax(mt_tensor a, int64_t dim);
 
 /* --- comparison ------------------------------------------------------------- */
 mt_tensor mt_eq(mt_tensor a, mt_tensor b);
+/* Elementwise a < b, a <= b, a > b, a >= b, as bool tensors. */
+mt_tensor mt_lt(mt_tensor a, mt_tensor b);
+mt_tensor mt_le(mt_tensor a, mt_tensor b);
+mt_tensor mt_gt(mt_tensor a, mt_tensor b);
+mt_tensor mt_ge(mt_tensor a, mt_tensor b);
+/* a against the scalar s: `op` 0 is <, 1 <=, 2 >, 3 >=. */
+mt_tensor mt_compare_scalar(mt_tensor a, double s, int64_t op);
+/* Elements of `a` where the bool tensor `cond` holds, of `b` elsewhere. */
+mt_tensor mt_where(mt_tensor cond, mt_tensor a, mt_tensor b);
+mt_tensor mt_isfinite(mt_tensor a);
+mt_tensor mt_isnan(mt_tensor a);
+/* NaN, +inf and -inf replaced by the values given. */
+mt_tensor mt_nan_to_num(mt_tensor a, double nan, double posinf, double neginf);
 int64_t mt_allclose(mt_tensor a, mt_tensor b, double rtol, double atol);
 
 /* --- nn functional ---------------------------------------------------------- */
@@ -185,9 +201,10 @@ mt_tensor mt_layer_norm(mt_tensor input, mt_tensor weight, mt_tensor bias, doubl
 mt_tensor mt_layer_norm_shape(mt_tensor input, const int64_t *shape, int64_t ndim, mt_tensor weight, mt_tensor bias,
                               double eps);
 /* Pad the last two dimensions: `left` and `right` on the last, `top` and
- * `bottom` on the one before. Zeros if `replicate` is 0, else copies of the
- * edge. */
-mt_tensor mt_pad(mt_tensor input, int64_t left, int64_t right, int64_t top, int64_t bottom, int64_t replicate);
+ * `bottom` on the one before. `mode` 0 pads with zeros, 1 with copies of the
+ * edge, 2 with the reflection about the edge. */
+mt_tensor mt_pad(mt_tensor input, int64_t left, int64_t right, int64_t top, int64_t bottom, int64_t mode);
+mt_tensor mt_max_pool2d(mt_tensor input, int64_t kernel, int64_t stride, int64_t padding);
 /* Root-mean-square normalization over the trailing dimensions `weight` has. */
 mt_tensor mt_rms_norm(mt_tensor input, mt_tensor weight, double eps);
 /* Over `groups` groups of the channels, dimension 1. */
