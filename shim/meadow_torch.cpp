@@ -531,6 +531,18 @@ mt_tensor mt_rand(const int64_t *shape, int64_t ndim, int64_t device) {
 mt_tensor mt_randn_on(const int64_t *shape, int64_t ndim, int64_t device) {
   return guard_tensor([&] { return torch::randn(shape_of(shape, ndim), options(MT_FLOAT32, device)); });
 }
+namespace {
+torch::TensorOptions floating(int64_t dtype, int64_t device) {
+  if (!at::isFloatingType(dtype_of(dtype))) throw std::invalid_argument("random samples take a floating dtype");
+  return options(dtype, device);
+}
+} // namespace
+mt_tensor mt_randn_with(const int64_t *shape, int64_t ndim, int64_t dtype, int64_t device) {
+  return guard_tensor([&] { return torch::randn(shape_of(shape, ndim), floating(dtype, device)); });
+}
+mt_tensor mt_rand_with(const int64_t *shape, int64_t ndim, int64_t dtype, int64_t device) {
+  return guard_tensor([&] { return torch::rand(shape_of(shape, ndim), floating(dtype, device)); });
+}
 mt_tensor mt_randperm(int64_t n, int64_t device) {
   return guard_tensor([&] { return torch::randperm(n, options(MT_INT64, device)); });
 }
