@@ -56,6 +56,8 @@ mt_tensor mt_ones(const int64_t *shape, int64_t ndim, int64_t dtype, int64_t dev
 mt_tensor mt_full(const int64_t *shape, int64_t ndim, double value, int64_t dtype, int64_t device);
 mt_tensor mt_randn(const int64_t *shape, int64_t ndim, int64_t device);
 mt_tensor mt_rand(const int64_t *shape, int64_t ndim, int64_t device);
+/* A random permutation of 0 .. n-1, int64. */
+mt_tensor mt_randperm(int64_t n, int64_t device);
 /* Sampled on `device` itself, by its own generator: faster than mt_randn for a
  * GPU, but a seed gives different values on different devices. */
 mt_tensor mt_randn_on(const int64_t *shape, int64_t ndim, int64_t device);
@@ -190,6 +192,8 @@ mt_tensor mt_lt(mt_tensor a, mt_tensor b);
 mt_tensor mt_le(mt_tensor a, mt_tensor b);
 mt_tensor mt_gt(mt_tensor a, mt_tensor b);
 mt_tensor mt_ge(mt_tensor a, mt_tensor b);
+/* The larger of a and b, elementwise, broadcasting. */
+mt_tensor mt_maximum(mt_tensor a, mt_tensor b);
 /* a against the scalar s: `op` 0 is <, 1 <=, 2 >, 3 >=. */
 mt_tensor mt_compare_scalar(mt_tensor a, double s, int64_t op);
 /* Elements of `a` where the bool tensor `cond` holds, of `b` elsewhere. */
@@ -248,6 +252,9 @@ mt_tensor mt_attention_masked(mt_tensor query, mt_tensor key, mt_tensor value, m
 /* --- autograd --------------------------------------------------------------- */
 void mt_set_requires_grad(mt_tensor t, int64_t requires_grad);
 void mt_backward(mt_tensor loss);
+/* Backpropagate from a non-scalar `t`, with `grad` as the gradient of the
+ * loss with respect to it: what recomputing a checkpointed segment needs. */
+void mt_backward_with(mt_tensor t, mt_tensor grad);
 /* NULL without an error if the tensor has no gradient yet. */
 mt_tensor mt_grad(mt_tensor t);
 void mt_zero_grad(mt_tensor t);
@@ -268,6 +275,16 @@ void mt_optim_step(mt_optim o);
 void mt_optim_zero_grad(mt_optim o);
 /* Set the learning rate of every parameter group, keeping the optimizer's state. */
 void mt_optim_set_lr(mt_optim o, double lr);
+/* The parameters, counted across groups in the order given. */
+int64_t mt_optim_param_count(mt_optim o);
+/* One field of parameter `index`'s state: "step" (an int64 scalar),
+ * "exp_avg", "exp_avg_sq" or "max_exp_avg_sq" for AdamW, "momentum_buffer"
+ * for SGD. NULL without an error if the parameter has no such state yet, or
+ * its optimizer keeps no such field. */
+mt_tensor mt_optim_state_get(mt_optim o, int64_t index, const char *field);
+/* Set it, making the parameter's state if it has none; a tensor is copied to
+ * the parameter's device and dtype. */
+void mt_optim_state_set(mt_optim o, int64_t index, const char *field, mt_tensor value);
 void mt_optim_free(mt_optim o);
 
 /* --- images ----------------------------------------------------------------- */

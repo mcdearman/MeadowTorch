@@ -391,6 +391,22 @@ torch::Tensor image_pixels(mt_tensor t) {
   return x.permute({1, 2, 0}).contiguous();
 }
 
+// Parameter `index` of an optimizer, counted across its groups.
+torch::Tensor optim_param(mt_optim o, int64_t index) {
+  if (o == nullptr) throw std::invalid_argument("null optimizer handle");
+  int64_t i = index;
+  for (auto &group : o->o->param_groups()) {
+    auto &params = group.params();
+    if (i >= 0 && i < static_cast<int64_t>(params.size())) return params[static_cast<size_t>(i)];
+    i -= static_cast<int64_t>(params.size());
+  }
+  throw std::invalid_argument("the optimizer has no parameter " + std::to_string(index));
+}
+
+[[noreturn]] void no_field(const std::string &field) {
+  throw std::invalid_argument("no optimizer state field " + field + " for this optimizer");
+}
+
 // Read the tensor `name` from `w` in the dtype it is stored as.
 torch::Tensor read_stored(mt_weights w, const char *name) {
   if (w == nullptr || name == nullptr) throw std::invalid_argument("null weights handle or name");
@@ -514,6 +530,9 @@ mt_tensor mt_rand(const int64_t *shape, int64_t ndim, int64_t device) {
 }
 mt_tensor mt_randn_on(const int64_t *shape, int64_t ndim, int64_t device) {
   return guard_tensor([&] { return torch::randn(shape_of(shape, ndim), options(MT_FLOAT32, device)); });
+}
+mt_tensor mt_randperm(int64_t n, int64_t device) {
+  return guard_tensor([&] { return torch::randperm(n, options(MT_INT64, device)); });
 }
 mt_tensor mt_arange(int64_t start, int64_t end, int64_t step, int64_t device) {
   return guard_tensor([&] { return torch::arange(start, end, step, options(MT_INT64, device)); });
@@ -780,6 +799,7 @@ MT_BINARY(mt_lt, x < y)
 MT_BINARY(mt_le, x <= y)
 MT_BINARY(mt_gt, x > y)
 MT_BINARY(mt_ge, x >= y)
+MT_BINARY(mt_maximum, torch::maximum(x, y))
 mt_tensor mt_compare_scalar(mt_tensor a, double s, int64_t op) {
   return guard_tensor([&] {
     const torch::Tensor &x = get(a);
@@ -935,6 +955,9 @@ void mt_set_requires_grad(mt_tensor t, int64_t requires_grad) {
 void mt_backward(mt_tensor loss) {
   guard_void([&] { get(loss).backward(); });
 }
+void mt_backward_with(mt_tensor t, mt_tensor grad) {
+  guard_void([&] { get(t).backward(get(grad)); });
+}
 mt_tensor mt_grad(mt_tensor t) {
   return guard<mt_tensor>(nullptr, [&]() -> mt_tensor {
     torch::Tensor g = get(t).grad();
@@ -1003,6 +1026,77 @@ void mt_optim_set_lr(mt_optim o, double lr) {
   guard_void([&] {
     if (o == nullptr) throw std::invalid_argument("null optimizer handle");
     for (auto &group : o->o->param_groups()) group.options().set_lr(lr);
+  });
+}
+int64_t mt_optim_param_count(mt_optim o) {
+  return guard<int64_t>(0, [&] {
+    if (o == nullptr) throw std::invalid_argument("null optimizer handle");
+    int64_t n = 0;
+    for (auto &group : o->o->param_groups()) n += static_cast<int64_t>(group.params().size());
+    return n;
+  });
+}
+mt_tensor mt_optim_state_get(mt_optim o, int64_t index, const char *field) {
+  return guard<mt_tensor>(nullptr, [&]() -> mt_tensor {
+    if (field == nullptr) throw std::invalid_argument("null field");
+    std::string f = field;
+    if (f != "step" && f != "exp_avg" && f != "exp_avg_sq" && f != "max_exp_avg_sq" && f != "momentum_buffer") {
+      throw std::invalid_argument("no optimizer state field " + f);
+    }
+    torch::Tensor p = optim_param(o, index);
+    auto &state = o->o->state();
+    auto found = state.find(p.unsafeGetTensorImpl());
+    if (found == state.end()) return nullptr;
+    // A field this kind of optimizer does not keep is answered as none.
+    torch::Tensor out;
+    if (auto *adam = dynamic_cast<torch::optim::AdamWParamState *>(found->second.get())) {
+      if (f == "step") out = torch::scalar_tensor(adam->step(), torch::kInt64);
+      else if (f == "exp_avg") out = adam->exp_avg();
+      else if (f == "exp_avg_sq") out = adam->exp_avg_sq();
+      else if (f == "max_exp_avg_sq") out = adam->max_exp_avg_sq();
+    } else if (auto *sgd = dynamic_cast<torch::optim::SGDParamState *>(found->second.get())) {
+      if (f == "momentum_buffer") out = sgd->momentum_buffer();
+    } else {
+      throw std::invalid_argument("the shim does not know this optimizer's state");
+    }
+    return out.defined() ? wrap(out.detach().clone()) : nullptr;
+  });
+}
+void mt_optim_state_set(mt_optim o, int64_t index, const char *field, mt_tensor value) {
+  guard_void([&] {
+    if (field == nullptr) throw std::invalid_argument("null field");
+    std::string f = field;
+    torch::Tensor p = optim_param(o, index);
+    torch::Tensor v = get(value).detach();
+    auto like_param = [&] { return v.to(p.device(), p.scalar_type()).clone(); };
+    auto &state = o->o->state();
+    void *key = p.unsafeGetTensorImpl();
+    bool adam = dynamic_cast<torch::optim::AdamW *>(o->o.get()) != nullptr;
+    bool sgd = dynamic_cast<torch::optim::SGD *>(o->o.get()) != nullptr;
+    if (state.find(key) == state.end()) {
+      if (adam) {
+        auto s = std::make_unique<torch::optim::AdamWParamState>();
+        s->exp_avg(torch::zeros_like(p, torch::MemoryFormat::Preserve));
+        s->exp_avg_sq(torch::zeros_like(p, torch::MemoryFormat::Preserve));
+        state[key] = std::move(s);
+      } else if (sgd) {
+        state[key] = std::make_unique<torch::optim::SGDParamState>();
+      } else {
+        throw std::invalid_argument("the shim does not know this optimizer's state");
+      }
+    }
+    if (adam) {
+      auto &s = static_cast<torch::optim::AdamWParamState &>(*state[key]);
+      if (f == "step") s.step(v.item<int64_t>());
+      else if (f == "exp_avg") s.exp_avg(like_param());
+      else if (f == "exp_avg_sq") s.exp_avg_sq(like_param());
+      else if (f == "max_exp_avg_sq") s.max_exp_avg_sq(like_param());
+      else no_field(f);
+    } else {
+      auto &s = static_cast<torch::optim::SGDParamState &>(*state[key]);
+      if (f == "momentum_buffer") s.momentum_buffer(like_param());
+      else no_field(f);
+    }
   });
 }
 void mt_optim_free(mt_optim o) { delete o; }

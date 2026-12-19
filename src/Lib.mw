@@ -38,6 +38,7 @@ use Std.Process (getEnv)
 use Std.Collections.Vector as V
 use Std.Collections.HashMap as H
 use Std.Collections.HashMap (HashMap)
+use Std.String as S
 
 @derive(Debug, PartialEq)
 @pub data Dtype
@@ -186,30 +187,32 @@ def functionNames =
     "mt_abs", "mt_adamw", "mt_add", "mt_add_inplace", "mt_add_scalar", "mt_allclose", "mt_amax",
     "mt_amax_dim", "mt_amin", "mt_amin_dim", "mt_arange", "mt_argmax", "mt_attention",
     "mt_attention_masked", "mt_autocast_enter", "mt_autocast_exit", "mt_avg_pool2d", "mt_backward",
-    "mt_bincount", "mt_cat", "mt_clamp", "mt_clear_error", "mt_clip_grad_norm", "mt_clone",
-    "mt_compare_scalar", "mt_conv2d", "mt_conv_transpose2d", "mt_copy_bytes", "mt_copy_f64",
-    "mt_copy_i64", "mt_cos", "mt_cross_entropy", "mt_cross_entropy_ignoring", "mt_cuda_available",
-    "mt_decode_image", "mt_detach", "mt_device", "mt_div", "mt_dropout", "mt_dtype", "mt_embedding",
-    "mt_eq", "mt_exp", "mt_floor", "mt_free", "mt_from_bytes", "mt_from_f64", "mt_from_i64",
-    "mt_full", "mt_gather", "mt_ge", "mt_gelu", "mt_gelu_tanh", "mt_grad", "mt_group_norm", "mt_gt",
-    "mt_index_put", "mt_index_select", "mt_interpolate", "mt_isfinite", "mt_isnan", "mt_item_f64",
-    "mt_item_i64", "mt_keep", "mt_last_error", "mt_last_error_len", "mt_layer_norm",
-    "mt_layer_norm_shape", "mt_le", "mt_lerp_inplace", "mt_linear", "mt_live_tensors", "mt_log",
-    "mt_log_softmax", "mt_lt", "mt_manual_seed", "mt_masked_scatter", "mt_matmul", "mt_max_pool2d",
-    "mt_mean", "mt_mean_dim", "mt_mps_allocated", "mt_mps_available", "mt_mse_loss", "mt_mul",
-    "mt_mul_inplace", "mt_mul_scalar", "mt_nan_to_num", "mt_narrow", "mt_nbytes", "mt_ndim",
-    "mt_neg", "mt_numel", "mt_ones", "mt_optim_free", "mt_optim_set_lr", "mt_optim_step",
-    "mt_optim_zero_grad", "mt_pad", "mt_permute", "mt_pow_scalar", "mt_rand", "mt_randn",
-    "mt_randn_on", "mt_read_image", "mt_relu", "mt_requires_grad", "mt_reshape", "mt_resize",
-    "mt_rms_norm", "mt_round", "mt_rsqrt", "mt_scalar_f64", "mt_scope_enter", "mt_scope_exit",
-    "mt_scope_size", "mt_set_float32_matmul_precision", "mt_set_grad_enabled",
-    "mt_set_requires_grad", "mt_sgd", "mt_sigmoid", "mt_silu", "mt_sin", "mt_size", "mt_softmax",
-    "mt_solve", "mt_sqrt", "mt_squeeze", "mt_stack", "mt_sub", "mt_sum", "mt_sum_dim", "mt_tanh",
-    "mt_to_device", "mt_to_dtype", "mt_to_string", "mt_topk_indices", "mt_transpose",
-    "mt_unsqueeze", "mt_weights_count", "mt_weights_free", "mt_weights_get",
-    "mt_weights_get_stored", "mt_weights_name", "mt_weights_open", "mt_weights_writer_add",
-    "mt_weights_writer_free", "mt_weights_writer_new", "mt_weights_writer_save", "mt_where",
-    "mt_write_jpeg", "mt_write_png", "mt_zero_grad", "mt_zeros"
+    "mt_backward_with", "mt_bincount", "mt_cat", "mt_clamp", "mt_clear_error", "mt_clip_grad_norm",
+    "mt_clone", "mt_compare_scalar", "mt_conv2d", "mt_conv_transpose2d", "mt_copy_bytes",
+    "mt_copy_f64", "mt_copy_i64", "mt_cos", "mt_cross_entropy", "mt_cross_entropy_ignoring",
+    "mt_cuda_available", "mt_decode_image", "mt_detach", "mt_device", "mt_div", "mt_dropout",
+    "mt_dtype", "mt_embedding", "mt_eq", "mt_exp", "mt_floor", "mt_free", "mt_from_bytes",
+    "mt_from_f64", "mt_from_i64", "mt_full", "mt_gather", "mt_ge", "mt_gelu", "mt_gelu_tanh",
+    "mt_grad", "mt_group_norm", "mt_gt", "mt_index_put", "mt_index_select", "mt_interpolate",
+    "mt_isfinite", "mt_isnan", "mt_item_f64", "mt_item_i64", "mt_keep", "mt_last_error",
+    "mt_last_error_len", "mt_layer_norm", "mt_layer_norm_shape", "mt_le", "mt_lerp_inplace",
+    "mt_linear", "mt_live_tensors", "mt_log", "mt_log_softmax", "mt_lt", "mt_manual_seed",
+    "mt_masked_scatter", "mt_matmul", "mt_max_pool2d", "mt_maximum", "mt_mean", "mt_mean_dim",
+    "mt_mps_allocated", "mt_mps_available", "mt_mse_loss", "mt_mul", "mt_mul_inplace",
+    "mt_mul_scalar", "mt_nan_to_num", "mt_narrow", "mt_nbytes", "mt_ndim", "mt_neg", "mt_numel",
+    "mt_ones", "mt_optim_free", "mt_optim_param_count", "mt_optim_set_lr", "mt_optim_state_get",
+    "mt_optim_state_set", "mt_optim_step", "mt_optim_zero_grad", "mt_pad", "mt_permute",
+    "mt_pow_scalar", "mt_rand", "mt_randn", "mt_randn_on", "mt_randperm", "mt_read_image",
+    "mt_relu", "mt_requires_grad", "mt_reshape", "mt_resize", "mt_rms_norm", "mt_round", "mt_rsqrt",
+    "mt_scalar_f64", "mt_scope_enter", "mt_scope_exit", "mt_scope_size",
+    "mt_set_float32_matmul_precision", "mt_set_grad_enabled", "mt_set_requires_grad", "mt_sgd",
+    "mt_sigmoid", "mt_silu", "mt_sin", "mt_size", "mt_softmax", "mt_solve", "mt_sqrt", "mt_squeeze",
+    "mt_stack", "mt_sub", "mt_sum", "mt_sum_dim", "mt_tanh", "mt_to_device", "mt_to_dtype",
+    "mt_to_string", "mt_topk_indices", "mt_transpose", "mt_unsqueeze", "mt_weights_count",
+    "mt_weights_free", "mt_weights_get", "mt_weights_get_stored", "mt_weights_name",
+    "mt_weights_open", "mt_weights_writer_add", "mt_weights_writer_free", "mt_weights_writer_new",
+    "mt_weights_writer_save", "mt_where", "mt_write_jpeg", "mt_write_png", "mt_zero_grad",
+    "mt_zeros"
   ]
 
 -- --- calling the shim --------------------------------------------------------
@@ -381,6 +384,10 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 -- Standard normal samples made on `d` by its own generator: no copy from the
 -- CPU, but a seed gives different values on different devices.
 @pub fun randnOn (d : Device) (shape : [Int]) = shapedCall "mt_randn_on" shape [int (deviceCode d)]
+
+-- A random permutation of `0 .. n - 1`, as an `Int64` tensor: the order to
+-- visit a dataset in.
+@pub fun randperm (n : Int) = tensorCall "mt_randperm" [int n, int 0]
 
 -- Uniform samples in [0, 1).
 @pub fun rand (shape : [Int]) = shapedCall "mt_rand" shape [int 0]
@@ -693,6 +700,9 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 
 @pub fun ge (a : Tensor) (b : Tensor) = tensorCall "mt_ge" [raw a, raw b]
 
+-- The larger of `a` and `b`, elementwise, broadcasting.
+@pub fun maximum (a : Tensor) (b : Tensor) = tensorCall "mt_maximum" [raw a, raw b]
+
 -- Each element of `a` against `s`: `ltScalar 0.5 a` is `a < 0.5`.
 @pub fun ltScalar (s : Float) (a : Tensor) = tensorCall "mt_compare_scalar" [raw a, float s, int 0]
 
@@ -873,6 +883,53 @@ fun interpolationCode (mode : Interpolation) : Int =
 -- Fill in the gradient of every parameter `loss` was computed from.
 @pub fun backward (loss : Tensor) = unitCall "mt_backward" [raw loss]
 
+-- Backpropagate from `t`, which need not be a scalar, taking `gradient` as
+-- the loss's gradient with respect to it.
+@pub fun backwardWith (gradient : Tensor) (t : Tensor) =
+  unitCall "mt_backward_with" [raw t, raw gradient]
+
+-- Activation checkpointing over a model split into `segments`, each a
+-- function from one tensor to the next: run them on `input` keeping only
+-- each segment's input, take `lossOf` the last output, and fill in every
+-- parameter's gradient by running each segment again, last first, as its
+-- gradient is needed. Answers the loss. What it saves is every activation
+-- inside a segment; what it costs is a second forward pass. A segment must
+-- give the same answer twice: one with dropout draws a different mask the
+-- second time.
+@pub fun checkpointSequential segments lossOf (input : Tensor) =
+  let bounds =
+    noGrad (\() ->
+      V.foldl
+        (\made f ->
+          match V.last made with
+          | Just x -> V.append made [f x]
+          | None -> made)
+        [input]
+        segments)
+  in
+  let n = V.length segments in
+  let last = match V.get bounds n with | Just t -> t | None -> input in
+  let out = requireGrad (detach last) in
+  let loss = lossOf out in
+  let value = item loss in
+  let _ = backward loss in
+  let _ =
+    V.foldr
+      (\(k, f) carried ->
+        match carried with
+        | None -> None
+        | Just g ->
+            scope (\() ->
+              match V.get bounds k with
+              | None -> None
+              | Just b ->
+                  let x = requireGrad (detach b) in
+                  let _ = backwardWith g (f x) in
+                  (match grad x with | Just gx -> Just (keep gx) | None -> None)))
+      (grad out)
+      (V.zip (V.range 0 n) segments)
+  in value
+
 -- The gradient `backward` left on `t`, if any.
 @pub fun grad (t : Tensor) =
   let p = ok (Ffi.callPtr (sym "mt_grad") [raw t]) in
@@ -936,6 +993,43 @@ fun rawOptimizer (o : Optimizer) : Arg = match o with | Optimizer p -> Arg.Ptr p
 -- (AdamW's moments): the way to warm up or decay it.
 @pub fun setLearningRate (o : Optimizer) (lr : Float) =
   unitCall "mt_optim_set_lr" [rawOptimizer o, float lr]
+
+def stateFields = ["step", "exp_avg", "exp_avg_sq", "max_exp_avg_sq", "momentum_buffer"]
+
+-- Everything the optimizer has learned about its parameters, named
+-- `optimizer.<i>.<field>` for parameter `i` in the order they were given:
+-- AdamW's `step`, `exp_avg` and `exp_avg_sq`, SGD's `momentum_buffer`. Save it
+-- with the weights, `saveWeights path (V.append weights (optimizerState opt))`,
+-- for a run to resume where it stopped. Copies, on the parameters' devices.
+@pub fun optimizerState (o : Optimizer) =
+  let f = sym "mt_optim_state_get" in
+  let count = intCall "mt_optim_param_count" [rawOptimizer o] in
+  V.concatMap
+    (\i ->
+      V.concatMap
+        (\field ->
+          let p = ok (Ffi.callPtr f [rawOptimizer o, int i, Arg.String field]) in
+          let _ = check "optimizerState" in
+          if Ffi.isNull p then [] else [("optimizer.${i}.${field}", Tensor p)])
+        stateFields)
+    (V.range 0 count)
+
+-- Load what `optimizerState` answered into an optimizer over the same
+-- parameters, in the same order. Tensors named otherwise are passed over, so a
+-- whole checkpoint's can be handed in.
+@pub fun loadOptimizerState (o : Optimizer) (tensors : [(String, Tensor)]) =
+  V.foldl
+    (\_ (name, t) ->
+      let parts = S.split "." name in
+      match (V.get parts 0, V.get parts 1, V.get parts 2, V.length parts) with
+      | (Just "optimizer", Just index, Just field, 3) ->
+          (match S.toInt index with
+           | Just i ->
+               unitCall "mt_optim_state_set" [rawOptimizer o, int i, Arg.String field, raw t]
+           | None -> ())
+      | _ -> ())
+    ()
+    tensors
 
 @pub fun freeOptimizer (o : Optimizer) = unitCall "mt_optim_free" [rawOptimizer o]
 
@@ -1040,7 +1134,6 @@ fun rawWeights (w : Weights) : Arg = match w with | Weights p -> Arg.Ptr p
 
 use Std.Test (assertEq, assertTrue)
 use Std.Fs (readBytes)
-use Std.String as S
 
 -- Run `body` against the shim in a scope, so a test leaves no tensor behind.
 fun torch body = toResult (\() -> run (\() -> scope body))
@@ -1310,7 +1403,7 @@ fun fitLine makeOptimizer (steps : Int) =
               | Err _ -> True)
             functionNames)
   in assertEq
-       (missing, V.length functionNames > 145)
+       (missing, V.length functionNames > 150)
        (Ok [], True)
        "each name resolves, and the list is the whole header"
 
@@ -1653,3 +1746,102 @@ fun sub' (a : Float) (b : Float) : Float = a - b
        got
        (Ok ((UInt8, [3, 2, 2], True), ([1, 2, 2], [4, 2, 2]), ([3, 2, 2], True), True, True))
        "a PNG round trip, its channels, a JPEG, decoding bytes, and the errors"
+
+-- `steps` AdamW steps of fitting `linear w b x` to `y`.
+fun adamSteps (opt : Optimizer) (w : Tensor) (b : Tensor) (x : Tensor) (y : Tensor) (steps : Int) =
+  fit opt w b x y steps
+
+@test fun aResumedOptimizerTakesTheSameStep () =
+  let path = "shim/build/test-optimizer.safetensors" in
+  let got =
+    torch (\() ->
+      let x = fromFloats [4, 1] [0.0, 1.0, 2.0, 3.0] in
+      let y = fromFloats [4, 1] [1.0, 3.0, 5.0, 7.0] in
+      let w = requireGrad (zeros [1, 1]) in
+      let b = requireGrad (zeros [1]) in
+      let opt = adamw 0.1 0.01 [w, b] in
+      let _ = adamSteps opt w b x y 5 in
+      let state = optimizerState opt in
+      let _ = saveWeights path (V.append [("w", w), ("b", b)] state) in
+      let file = openWeights path in
+      let saved = V.map (\name -> (name, weight file name)) (weightNames file) in
+      let _ = closeWeights file in
+      let w2 = requireGrad (clone (detach w)) in
+      let b2 = requireGrad (clone (detach b)) in
+      let resumed = adamw 0.1 0.01 [w2, b2] in
+      let before = V.length (optimizerState resumed) in
+      let _ = loadOptimizerState resumed saved in
+      let _ = adamSteps opt w b x y 1 in
+      let _ = adamSteps resumed w2 b2 x y 1 in
+      let fresh = adamw 0.1 0.01 [requireGrad (clone (detach w))] in
+      let answer =
+        (
+          V.map (\(name, _) -> name) state,
+          before,
+          itemInt
+            (V.foldl
+               (\found (name, t) -> if name == "optimizer.0.step" then t else found)
+               (scalar 0.0)
+               state),
+          allclose 0.000001 w w2 and allclose 0.000001 b b2,
+          V.length (optimizerState fresh)
+        )
+      in
+      let _ = freeOptimizer opt in
+      let _ = freeOptimizer resumed in
+      let _ = freeOptimizer fresh in
+      answer)
+  in assertEq
+       got
+       (Ok (
+          [
+            "optimizer.0.step",
+            "optimizer.0.exp_avg",
+            "optimizer.0.exp_avg_sq",
+            "optimizer.1.step",
+            "optimizer.1.exp_avg",
+            "optimizer.1.exp_avg_sq"
+          ],
+          0,
+          5,
+          True,
+          0
+        ))
+       "AdamW's state through a file, and the step after it the same as the run that never stopped"
+
+@test fun checkpointingGivesTheSameGradients () =
+  let got =
+    torch (\() ->
+      let _ = manualSeed 7 in
+      let w1 = requireGrad (randn [8, 4]) in
+      let w2 = requireGrad (randn [3, 8]) in
+      let x = randn [5, 4] in
+      let first = \t -> tanh (linear w1 None t) in
+      let second = \t -> linear w2 None t in
+      let lossOf = \t -> mean (mul t t) in
+      let plain = lossOf (second (first x)) in
+      let _ = backward plain in
+      let g1 = clone (match grad w1 with | Just g -> g | None -> zeros [8, 4]) in
+      let g2 = clone (match grad w2 with | Just g -> g | None -> zeros [3, 8]) in
+      let _ = zeroGrad w1 in
+      let _ = zeroGrad w2 in
+      let loss = checkpointSequential [first, second] lossOf x in
+      let same g w =
+        match grad w with
+        | Just h -> allclose 0.00001 g h
+        | None -> False
+      in (near loss (item plain), same g1 w1, same g2 w2))
+  in assertEq got (Ok (True, True, True)) "the loss and both weights' gradients, recomputed"
+
+@test fun aPermutationAndTheLarger () =
+  let got =
+    torch (\() ->
+      let p = randperm 6 in
+      (
+        toInts (bincount 6 p),
+        toFloats (maximum (fromFloats [3] [1.0, 5.0, 3.0]) (fromFloats [3] [4.0, 2.0, 3.0]))
+      ))
+  in assertEq
+       got
+       (Ok ([1, 1, 1, 1, 1, 1], [4.0, 5.0, 3.0]))
+       "every index once, and the larger of each pair"
