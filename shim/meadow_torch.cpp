@@ -4,6 +4,23 @@
 #include <ATen/autocast_mode.h>
 #include <ATen/detail/MPSHooksInterface.h>
 
+// stb_image and stb_image_write, compiled in here and kept private to the
+// shim; they are theirs, so their warnings are not ours.
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_STATIC
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wall"
+#pragma GCC diagnostic ignored "-Wextra"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#include "third_party/stb/stb_image.h"
+#include "third_party/stb/stb_image_write.h"
+#pragma GCC diagnostic pop
+
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -345,6 +362,33 @@ std::string json_string(const std::string &s) {
   }
   out.push_back('"');
   return out;
+}
+
+// What stb decoded, as a uint8 (C, H, W) tensor; frees stb's buffer.
+torch::Tensor image_tensor(unsigned char *pixels, int width, int height, int channels, const std::string &what) {
+  if (pixels == nullptr) {
+    const char *why = stbi_failure_reason();
+    throw std::invalid_argument("cannot read " + what + ": " + (why ? why : "unknown reason"));
+  }
+  torch::Tensor hwc = torch::from_blob(pixels, {height, width, channels}, torch::kUInt8);
+  torch::Tensor chw = hwc.permute({2, 0, 1}).contiguous();
+  stbi_image_free(pixels);
+  return chw;
+}
+
+void check_channels(int64_t channels) {
+  if (channels < 0 || channels > 4) throw std::invalid_argument("an image has 1 to 4 channels, or 0 for as many as it has");
+}
+
+// A uint8 (C, H, W) or (H, W) tensor as contiguous (H, W, C) bytes on the CPU.
+torch::Tensor image_pixels(mt_tensor t) {
+  torch::Tensor x = get(t).detach().to(torch::kCPU);
+  if (x.scalar_type() != torch::kUInt8) throw std::invalid_argument("an image to write is a UInt8 tensor");
+  if (x.dim() == 2) x = x.unsqueeze(0);
+  if (x.dim() != 3 || x.size(0) < 1 || x.size(0) > 4) {
+    throw std::invalid_argument("an image to write is (C, H, W) with 1 to 4 channels, or (H, W)");
+  }
+  return x.permute({1, 2, 0}).contiguous();
 }
 
 // Read the tensor `name` from `w` in the dtype it is stored as.
@@ -962,6 +1006,50 @@ void mt_optim_set_lr(mt_optim o, double lr) {
   });
 }
 void mt_optim_free(mt_optim o) { delete o; }
+
+// --- images ------------------------------------------------------------------
+
+mt_tensor mt_read_image(const char *path, int64_t channels) {
+  return guard_tensor([&] {
+    if (path == nullptr) throw std::invalid_argument("null path");
+    check_channels(channels);
+    int width = 0, height = 0, stored = 0;
+    unsigned char *pixels = stbi_load(path, &width, &height, &stored, static_cast<int>(channels));
+    return image_tensor(pixels, width, height, channels ? static_cast<int>(channels) : stored, path);
+  });
+}
+mt_tensor mt_decode_image(const uint8_t *data, int64_t len, int64_t channels) {
+  return guard_tensor([&] {
+    if (data == nullptr || len <= 0 || len > INT32_MAX) throw std::invalid_argument("no image data");
+    check_channels(channels);
+    int width = 0, height = 0, stored = 0;
+    unsigned char *pixels =
+        stbi_load_from_memory(data, static_cast<int>(len), &width, &height, &stored, static_cast<int>(channels));
+    return image_tensor(pixels, width, height, channels ? static_cast<int>(channels) : stored, "the image data");
+  });
+}
+void mt_write_png(const char *path, mt_tensor t) {
+  guard_void([&] {
+    if (path == nullptr) throw std::invalid_argument("null path");
+    torch::Tensor hwc = image_pixels(t);
+    int h = static_cast<int>(hwc.size(0)), w = static_cast<int>(hwc.size(1)), c = static_cast<int>(hwc.size(2));
+    if (stbi_write_png(path, w, h, c, hwc.data_ptr(), w * c) == 0) {
+      throw std::invalid_argument(std::string("cannot write ") + path);
+    }
+  });
+}
+void mt_write_jpeg(const char *path, mt_tensor t, int64_t quality) {
+  guard_void([&] {
+    if (path == nullptr) throw std::invalid_argument("null path");
+    if (quality < 1 || quality > 100) throw std::invalid_argument("a JPEG's quality is 1 to 100");
+    torch::Tensor hwc = image_pixels(t);
+    int h = static_cast<int>(hwc.size(0)), w = static_cast<int>(hwc.size(1)), c = static_cast<int>(hwc.size(2));
+    if (c == 2 || c == 4) throw std::invalid_argument("a JPEG has no alpha: write 1 or 3 channels");
+    if (stbi_write_jpg(path, w, h, c, hwc.data_ptr(), static_cast<int>(quality)) == 0) {
+      throw std::invalid_argument(std::string("cannot write ") + path);
+    }
+  });
+}
 
 // --- weight files ------------------------------------------------------------
 

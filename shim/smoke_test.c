@@ -323,6 +323,24 @@ static void test_saving(void) {
   mt_free(u); mt_free(h); mt_free(u2); mt_free(h2); mt_free(h3);
 }
 
+static void test_images(void) {
+  /* A 2x1 RGB image through a PNG and back, and a missing file. */
+  int64_t s321[] = {3, 2, 1};
+  uint8_t pixels[] = {255, 0, 10, 20, 30, 40};
+  mt_tensor img = mt_from_bytes(pixels, 6, s321, 3, MT_UINT8, MT_CPU);
+  mt_write_png("shim/build/test.png", img);
+  CHECK(mt_last_error() == NULL);
+  mt_tensor back = mt_read_image("shim/build/test.png", 0);
+  uint8_t out[6] = {0};
+  CHECK(back && mt_size(back, 0) == 3 && mt_size(back, 1) == 2 && mt_copy_bytes(back, out, 6) == 6 &&
+        memcmp(out, pixels, 6) == 0);
+  mt_tensor grey = mt_read_image("shim/build/test.png", 1);
+  CHECK(grey && mt_size(grey, 0) == 1);
+  CHECK(mt_read_image("shim/build/no-such.png", 0) == NULL && mt_last_error() != NULL);
+  mt_clear_error();
+  mt_free(img); mt_free(back); mt_free(grey);
+}
+
 static void test_training_controls(void) {
   /* The learning rate changes, gradients are clipped, and autocast casts. */
   int64_t s2[] = {2}, s22[] = {2, 2};
@@ -400,6 +418,7 @@ int main(void) {
   test_solve();
   test_saving();
   test_training_controls();
+  test_images();
   test_mps();
   test_cuda();
   if (mt_live_tensors() != 0) {
