@@ -270,6 +270,18 @@ void mt_optim_zero_grad(mt_optim o);
 void mt_optim_set_lr(mt_optim o, double lr);
 void mt_optim_free(mt_optim o);
 
+/* --- images ----------------------------------------------------------------- */
+/* A PNG, JPEG, BMP, GIF (its first frame), TGA, PSD, HDR or PNM image as a
+ * uint8 tensor (C, H, W) on the CPU: with `channels` channels (1 grey, 2 grey
+ * and alpha, 3 RGB, 4 RGBA), or as many as it has if `channels` is 0. */
+mt_tensor mt_read_image(const char *path, int64_t channels);
+/* The same, from the `len` bytes of an image file at `data`. */
+mt_tensor mt_decode_image(const uint8_t *data, int64_t len, int64_t channels);
+/* Write a uint8 tensor (C, H, W) with 1 to 4 channels, or (H, W), as a PNG,
+ * or as a JPEG of `quality` 1 to 100 (without alpha). */
+void mt_write_png(const char *path, mt_tensor t);
+void mt_write_jpeg(const char *path, mt_tensor t, int64_t quality);
+
 /* --- weight files ----------------------------------------------------------- */
 /* Open a .safetensors file. Only its header is read; mt_weights_get reads one
  * tensor's data. */

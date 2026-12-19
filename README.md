@@ -61,7 +61,7 @@ Then depend on the package:
 
 ```toml
 [dependencies]
-Torch = { git = "https://github.com/meadow-lang/MeadowTorch", version = "0.11.0" }
+Torch = { git = "https://github.com/meadow-lang/MeadowTorch", version = "0.12.0" }
 
 [profile.debug]
 threads = 1
@@ -105,9 +105,11 @@ them), comparisons (`lt`, `le`, `gt`, `ge` and their `…Scalar` forms) and
 `crossEntropy` (with ignored targets), `mseLoss`, autograd, `clipGradNorm`, the
 SGD and AdamW optimizers with `setLearningRate` for schedules, `lerpInPlace` for
 a moving average of weights, `autocast` for mixed precision,
-`setFloat32MatmulPrecision` for TensorFloat-32, and `.safetensors` files:
-reading one (`openWeights`, `weight`, `storedWeight`) and writing one in each
-tensor's own dtype (`saveWeights`). `src/Lib.mw` is the reference.
+`setFloat32MatmulPrecision` for TensorFloat-32, images (`readImage`,
+`decodeImage`, `writePng`, `writeJpeg`, by stb_image in the shim), and
+`.safetensors` files: reading one (`openWeights`, `weight`, `storedWeight`) and
+writing one in each tensor's own dtype (`saveWeights`). `src/Lib.mw` is the
+reference.
 
 `fromBytes` and `toBytes` cross into Meadow a byte at a time, as `Std.Ffi` has
 no way to hand over a whole `#[UInt8]`: fine for an image, slow for megabytes.
@@ -128,3 +130,7 @@ meadow run examples/Xor     # a two-layer network learns XOR
 ## License
 
 BSD 3-Clause. See [LICENSE](LICENSE).
+
+`shim/third_party/stb/` is stb_image and stb_image_write by Sean Barrett,
+under the MIT License or in the public domain; see its
+[README](shim/third_party/stb/README.md).
