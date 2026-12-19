@@ -61,7 +61,7 @@ Then depend on the package:
 
 ```toml
 [dependencies]
-Torch = { git = "https://github.com/meadow-lang/MeadowTorch", version = "0.13.0" }
+Torch = { git = "https://github.com/meadow-lang/MeadowTorch", version = "0.14.0" }
 
 [profile.debug]
 threads = 1
@@ -90,26 +90,26 @@ At run time `T.run` opens the first of: `$MEADOW_TORCH_LIB` if set; otherwise
 
 ## What is covered
 
-Creation (`zeros`, `ones`, `full`, `randn`, `randnOn`, `rand`, `randperm`,
-`arange`, `scalar`, `fromFloats`, `fromInts`, `fromBytes`), inspection and
-reading back (`toFloats`, `toInts`, `toBytes`), device and dtype conversion over
-`Float32`, `Float64`, `Int64`, `Bool`, `UInt8`, `BFloat16` and `Float16`, shape
-operations (`permute` among them), broadcasting arithmetic, `clamp`, `maximum`,
-`floor`, `round`, `indexPut`, `maskedScatter`, linear solves, reductions (`amax`
-and `amin` among them), comparisons (`lt`, `le`, `gt`, `ge` and their `…Scalar`
-forms) and `selectWhere`, `isFinite`, `isNan`, `nanToNum`, `rsqrt`, `linear`,
-`embedding`, `layerNorm` and `layerNormWith` (any eps, weight and bias
-optional), `rmsNorm`, `groupNorm`, `dropout`, `attention` and `attentionMasked`,
-`silu`, `geluTanh`, `pad`, `conv2d`, `convTranspose2d`, `avgPool2d`,
-`maxPool2d`, `interpolate` (nearest, bilinear and bicubic) and
-`resizeAntialiased` (as Pillow resizes), `crossEntropy` (with ignored targets),
-`mseLoss`, autograd (`backwardWith` too), activation checkpointing
-(`checkpointSequential`), `clipGradNorm`, the SGD and AdamW optimizers with
-`setLearningRate` for schedules and their state in a checkpoint
-(`optimizerState`, `loadOptimizerState`), `lerpInPlace` for a moving average of
-weights, `autocast` for mixed precision, `setFloat32MatmulPrecision` for
-TensorFloat-32, images (`readImage`, `decodeImage`, `writePng`, `writeJpeg`, by
-stb_image in the shim), and `.safetensors` files: reading one (`openWeights`,
+Creation (`zeros`, `ones`, `full`, `randn`, `randnOn`, `randnWith` and
+`randWith` (in any floating dtype), `rand`, `randperm`, `arange`, `scalar`,
+`fromFloats`, `fromInts`, `fromBytes`), inspection and reading back (`toFloats`,
+`toInts`, `toBytes`), device and dtype conversion over `Float32`, `Float64`,
+`Int64`, `Bool`, `UInt8`, `BFloat16` and `Float16`, shape operations (`permute`
+among them), broadcasting arithmetic, `clamp`, `maximum`, `floor`, `round`,
+`indexPut`, `maskedScatter`, linear solves, reductions (`amax` and `amin` among
+them), comparisons (`lt`, `le`, `gt`, `ge` and their `…Scalar` forms) and
+`selectWhere`, `isFinite`, `isNan`, `nanToNum`, `rsqrt`, `linear`, `embedding`,
+`layerNorm` and `layerNormWith` (any eps, weight and bias optional), `rmsNorm`,
+`groupNorm`, `dropout`, `attention` and `attentionMasked`, `silu`, `geluTanh`,
+`pad`, `conv2d`, `convTranspose2d`, `avgPool2d`, `maxPool2d`, `interpolate`
+(nearest, bilinear and bicubic) and `resizeAntialiased` (as Pillow resizes),
+`crossEntropy` (with ignored targets), `mseLoss`, autograd (`backwardWith` too),
+activation checkpointing (`checkpointSequential`), `clipGradNorm`, the SGD and
+AdamW optimizers with `setLearningRate` for schedules and their state in a
+checkpoint (`optimizerState`, `loadOptimizerState`), `lerpInPlace` for a moving
+average of weights, `autocast` for mixed precision, `setFloat32MatmulPrecision`
+for TensorFloat-32, images (`readImage`, `decodeImage`, `writePng`, `writeJpeg`,
+by stb_image in the shim), and `.safetensors` files: reading one (`openWeights`,
 `weight`, `storedWeight`) and writing one in each tensor's own dtype
 (`saveWeights`). `src/Lib.mw` is the reference.
 

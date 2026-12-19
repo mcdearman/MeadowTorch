@@ -202,17 +202,17 @@ def functionNames =
     "mt_mul_scalar", "mt_nan_to_num", "mt_narrow", "mt_nbytes", "mt_ndim", "mt_neg", "mt_numel",
     "mt_ones", "mt_optim_free", "mt_optim_param_count", "mt_optim_set_lr", "mt_optim_state_get",
     "mt_optim_state_set", "mt_optim_step", "mt_optim_zero_grad", "mt_pad", "mt_permute",
-    "mt_pow_scalar", "mt_rand", "mt_randn", "mt_randn_on", "mt_randperm", "mt_read_image",
-    "mt_relu", "mt_requires_grad", "mt_reshape", "mt_resize", "mt_rms_norm", "mt_round", "mt_rsqrt",
-    "mt_scalar_f64", "mt_scope_enter", "mt_scope_exit", "mt_scope_size",
-    "mt_set_float32_matmul_precision", "mt_set_grad_enabled", "mt_set_requires_grad", "mt_sgd",
-    "mt_sigmoid", "mt_silu", "mt_sin", "mt_size", "mt_softmax", "mt_solve", "mt_sqrt", "mt_squeeze",
-    "mt_stack", "mt_sub", "mt_sum", "mt_sum_dim", "mt_tanh", "mt_to_device", "mt_to_dtype",
-    "mt_to_string", "mt_topk_indices", "mt_transpose", "mt_unsqueeze", "mt_weights_count",
-    "mt_weights_free", "mt_weights_get", "mt_weights_get_stored", "mt_weights_name",
-    "mt_weights_open", "mt_weights_writer_add", "mt_weights_writer_free", "mt_weights_writer_new",
-    "mt_weights_writer_save", "mt_where", "mt_write_jpeg", "mt_write_png", "mt_zero_grad",
-    "mt_zeros"
+    "mt_pow_scalar", "mt_rand", "mt_rand_with", "mt_randn", "mt_randn_on", "mt_randn_with",
+    "mt_randperm", "mt_read_image", "mt_relu", "mt_requires_grad", "mt_reshape", "mt_resize",
+    "mt_rms_norm", "mt_round", "mt_rsqrt", "mt_scalar_f64", "mt_scope_enter", "mt_scope_exit",
+    "mt_scope_size", "mt_set_float32_matmul_precision", "mt_set_grad_enabled",
+    "mt_set_requires_grad", "mt_sgd", "mt_sigmoid", "mt_silu", "mt_sin", "mt_size", "mt_softmax",
+    "mt_solve", "mt_sqrt", "mt_squeeze", "mt_stack", "mt_sub", "mt_sum", "mt_sum_dim", "mt_tanh",
+    "mt_to_device", "mt_to_dtype", "mt_to_string", "mt_topk_indices", "mt_transpose",
+    "mt_unsqueeze", "mt_weights_count", "mt_weights_free", "mt_weights_get",
+    "mt_weights_get_stored", "mt_weights_name", "mt_weights_open", "mt_weights_writer_add",
+    "mt_weights_writer_free", "mt_weights_writer_new", "mt_weights_writer_save", "mt_where",
+    "mt_write_jpeg", "mt_write_png", "mt_zero_grad", "mt_zeros"
   ]
 
 -- --- calling the shim --------------------------------------------------------
@@ -384,6 +384,16 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 -- Standard normal samples made on `d` by its own generator: no copy from the
 -- CPU, but a seed gives different values on different devices.
 @pub fun randnOn (d : Device) (shape : [Int]) = shapedCall "mt_randn_on" shape [int (deviceCode d)]
+
+-- Standard normal samples drawn in `dtype` on `d` by that device's generator,
+-- not drawn as `Float32` and cast: the noise a model sampled the same way
+-- expects. Which values a draw gives depends on the device and dtype.
+@pub fun randnWith (dtype : Dtype) (d : Device) (shape : [Int]) =
+  shapedCall "mt_randn_with" shape [int (dtypeCode dtype), int (deviceCode d)]
+
+-- Uniform samples in [0, 1) drawn in `dtype` on `d`.
+@pub fun randWith (dtype : Dtype) (d : Device) (shape : [Int]) =
+  shapedCall "mt_rand_with" shape [int (dtypeCode dtype), int (deviceCode d)]
 
 -- A random permutation of `0 .. n - 1`, as an `Int64` tensor: the order to
 -- visit a dataset in.
@@ -1403,7 +1413,7 @@ fun fitLine makeOptimizer (steps : Int) =
               | Err _ -> True)
             functionNames)
   in assertEq
-       (missing, V.length functionNames > 150)
+       (missing, V.length functionNames > 155)
        (Ok [], True)
        "each name resolves, and the list is the whole header"
 
@@ -1845,3 +1855,26 @@ fun adamSteps (opt : Optimizer) (w : Tensor) (b : Tensor) (x : Tensor) (y : Tens
        got
        (Ok ([1, 1, 1, 1, 1, 1], [4.0, 5.0, 3.0]))
        "every index once, and the larger of each pair"
+
+@test fun samplesAreDrawnInTheDtypeAsked () =
+  let got =
+    torch (\() ->
+      let _ = manualSeed 3 in
+      let half = randnWith BFloat16 Cpu [200000] in
+      let wide = cast Float32 half in
+      let unit = randWith Float16 Cpu [1000] in
+      (
+        (dtype half, dtype unit, shape half),
+        abs' (item (mean wide)) < 0.01,
+        abs' (item (sqrt (mean (mul wide wide))) - 1.0) < 0.01,
+        item (amin unit) >= 0.0 and item (amax unit) < 1.0,
+        match toResult (\() -> randnWith Int64 Cpu [2]) with
+        | Err why -> S.contains "floating" why
+        | Ok _ -> False
+      ))
+  in assertEq
+       got
+       (Ok ((BFloat16, Float16, [200000]), True, True, True, True))
+       "bfloat16 and float16 draws, standard normal and in [0, 1), and an integer dtype refused"
+
+fun abs' (x : Float) : Float = if x < 0.0 then 0.0 - x else x

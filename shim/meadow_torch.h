@@ -56,6 +56,10 @@ mt_tensor mt_ones(const int64_t *shape, int64_t ndim, int64_t dtype, int64_t dev
 mt_tensor mt_full(const int64_t *shape, int64_t ndim, double value, int64_t dtype, int64_t device);
 mt_tensor mt_randn(const int64_t *shape, int64_t ndim, int64_t device);
 mt_tensor mt_rand(const int64_t *shape, int64_t ndim, int64_t device);
+/* Standard normal and uniform [0, 1) samples drawn in the floating `dtype` on
+ * `device` by its own generator, not drawn as float32 and cast. */
+mt_tensor mt_randn_with(const int64_t *shape, int64_t ndim, int64_t dtype, int64_t device);
+mt_tensor mt_rand_with(const int64_t *shape, int64_t ndim, int64_t dtype, int64_t device);
 /* A random permutation of 0 .. n-1, int64. */
 mt_tensor mt_randperm(int64_t n, int64_t device);
 /* Sampled on `device` itself, by its own generator: faster than mt_randn for a
