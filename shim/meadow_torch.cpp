@@ -640,6 +640,16 @@ mt_tensor mt_narrow(mt_tensor t, int64_t dim, int64_t start, int64_t length) {
   return guard_tensor([&] { return get(t).narrow(dim, start, length); });
 }
 
+mt_tensor mt_index_put(mt_tensor t, mt_tensor index, mt_tensor values) {
+  return guard_tensor([&] {
+    c10::List<std::optional<torch::Tensor>> indices;
+    indices.push_back(get(index));
+    return get(t).index_put(indices, get(values));
+  });
+}
+mt_tensor mt_masked_scatter(mt_tensor t, mt_tensor mask, mt_tensor source) {
+  return guard_tensor([&] { return get(t).masked_scatter(get(mask), get(source)); });
+}
 mt_tensor mt_permute(mt_tensor t, const int64_t *dims, int64_t ndim) {
   return guard_tensor([&] { return get(t).permute(shape_of(dims, ndim)); });
 }
@@ -680,6 +690,8 @@ MT_UNARY(mt_gelu, torch::gelu(x))
 MT_UNARY(mt_silu, torch::silu(x))
 MT_UNARY(mt_gelu_tanh, torch::gelu(x, "tanh"))
 MT_UNARY(mt_rsqrt, x.rsqrt())
+MT_UNARY(mt_floor, x.floor())
+MT_UNARY(mt_round, x.round())
 MT_UNARY(mt_sin, x.sin())
 MT_UNARY(mt_cos, x.cos())
 
@@ -821,6 +833,23 @@ mt_tensor mt_interpolate(mt_tensor input, int64_t height, int64_t width, int64_t
   return guard_tensor([&] {
     if (bilinear != 0) return torch::upsample_bilinear2d(get(input), {height, width}, false);
     return torch::upsample_nearest2d(get(input), {height, width});
+  });
+}
+mt_tensor mt_resize(mt_tensor input, int64_t height, int64_t width, int64_t mode, int64_t antialias) {
+  return guard_tensor([&] {
+    namespace F = torch::nn::functional;
+    auto opts = F::InterpolateFuncOptions().size(std::vector<int64_t>{height, width});
+    switch (mode) {
+    case 0: opts.mode(torch::kNearest); break;
+    case 1: opts.mode(torch::kBilinear).align_corners(false); break;
+    case 2: opts.mode(torch::kBicubic).align_corners(false); break;
+    default: throw std::invalid_argument("unknown resize mode " + std::to_string(mode));
+    }
+    if (antialias != 0) {
+      if (mode == 0) throw std::invalid_argument("nearest-neighbour resizing has no antialiasing");
+      opts.antialias(true);
+    }
+    return F::interpolate(get(input), opts);
   });
 }
 mt_tensor mt_dropout(mt_tensor input, double p, int64_t training) {

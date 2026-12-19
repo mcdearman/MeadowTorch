@@ -61,7 +61,7 @@ Then depend on the package:
 
 ```toml
 [dependencies]
-Torch = { git = "https://github.com/meadow-lang/MeadowTorch", version = "0.10.0" }
+Torch = { git = "https://github.com/meadow-lang/MeadowTorch", version = "0.11.0" }
 
 [profile.debug]
 threads = 1
@@ -94,19 +94,20 @@ Creation (`zeros`, `ones`, `full`, `randn`, `randnOn`, `rand`, `arange`,
 `scalar`, `fromFloats`, `fromInts`, `fromBytes`), inspection and reading back
 (`toFloats`, `toInts`, `toBytes`), device and dtype conversion over `Float32`,
 `Float64`, `Int64`, `Bool`, `UInt8`, `BFloat16` and `Float16`, shape operations
-(`permute` among them), broadcasting arithmetic, `clamp`, linear solves,
-reductions (`amax` and `amin` among them), comparisons (`lt`, `le`, `gt`, `ge`
-and their `…Scalar` forms) and `selectWhere`, `isFinite`, `isNan`, `nanToNum`,
-`rsqrt`, `linear`, `embedding`, `layerNorm` and `layerNormWith` (any eps, weight
-and bias optional), `rmsNorm`, `groupNorm`, `dropout`, `attention` and
-`attentionMasked`, `silu`, `geluTanh`, `pad`, `conv2d`, `convTranspose2d`,
-`avgPool2d`, `maxPool2d`, `interpolate` (nearest and bilinear), `crossEntropy`
-(with ignored targets), `mseLoss`, autograd, `clipGradNorm`, the SGD and AdamW
-optimizers with `setLearningRate` for schedules, `lerpInPlace` for a moving
-average of weights, `autocast` for mixed precision, `setFloat32MatmulPrecision`
-for TensorFloat-32, and `.safetensors` files: reading one (`openWeights`,
-`weight`, `storedWeight`) and writing one in each tensor's own dtype
-(`saveWeights`). `src/Lib.mw` is the reference.
+(`permute` among them), broadcasting arithmetic, `clamp`, `floor`, `round`,
+`indexPut`, `maskedScatter`, linear solves, reductions (`amax` and `amin` among
+them), comparisons (`lt`, `le`, `gt`, `ge` and their `…Scalar` forms) and
+`selectWhere`, `isFinite`, `isNan`, `nanToNum`, `rsqrt`, `linear`, `embedding`,
+`layerNorm` and `layerNormWith` (any eps, weight and bias optional), `rmsNorm`,
+`groupNorm`, `dropout`, `attention` and `attentionMasked`, `silu`, `geluTanh`,
+`pad`, `conv2d`, `convTranspose2d`, `avgPool2d`, `maxPool2d`, `interpolate`
+(nearest, bilinear and bicubic) and `resizeAntialiased` (as Pillow resizes),
+`crossEntropy` (with ignored targets), `mseLoss`, autograd, `clipGradNorm`, the
+SGD and AdamW optimizers with `setLearningRate` for schedules, `lerpInPlace` for
+a moving average of weights, `autocast` for mixed precision,
+`setFloat32MatmulPrecision` for TensorFloat-32, and `.safetensors` files:
+reading one (`openWeights`, `weight`, `storedWeight`) and writing one in each
+tensor's own dtype (`saveWeights`). `src/Lib.mw` is the reference.
 
 `fromBytes` and `toBytes` cross into Meadow a byte at a time, as `Std.Ffi` has
 no way to hand over a whole `#[UInt8]`: fine for an image, slow for megabytes.
