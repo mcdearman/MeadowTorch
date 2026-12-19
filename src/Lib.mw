@@ -100,7 +100,7 @@ use Device.*
 
 -- How `interpolate` fills in the pixels between those it has.
 @derive(Debug, PartialEq)
-@pub data Interpolation = Nearest | Bilinear
+@pub data Interpolation = Nearest | Bilinear | Bicubic
 
 use Interpolation.*
 
@@ -190,25 +190,25 @@ def functionNames =
     "mt_compare_scalar", "mt_conv2d", "mt_conv_transpose2d", "mt_copy_bytes", "mt_copy_f64",
     "mt_copy_i64", "mt_cos", "mt_cross_entropy", "mt_cross_entropy_ignoring", "mt_cuda_available",
     "mt_detach", "mt_device", "mt_div", "mt_dropout", "mt_dtype", "mt_embedding", "mt_eq", "mt_exp",
-    "mt_free", "mt_from_bytes", "mt_from_f64", "mt_from_i64", "mt_full", "mt_gather", "mt_ge",
-    "mt_gelu", "mt_gelu_tanh", "mt_grad", "mt_group_norm", "mt_gt", "mt_index_select",
-    "mt_interpolate", "mt_isfinite", "mt_isnan", "mt_item_f64", "mt_item_i64", "mt_keep",
-    "mt_last_error", "mt_last_error_len", "mt_layer_norm", "mt_layer_norm_shape", "mt_le",
-    "mt_lerp_inplace", "mt_linear", "mt_live_tensors", "mt_log", "mt_log_softmax", "mt_lt",
-    "mt_manual_seed", "mt_matmul", "mt_max_pool2d", "mt_mean", "mt_mean_dim", "mt_mps_allocated",
-    "mt_mps_available", "mt_mse_loss", "mt_mul", "mt_mul_inplace", "mt_mul_scalar", "mt_nan_to_num",
-    "mt_narrow", "mt_nbytes", "mt_ndim", "mt_neg", "mt_numel", "mt_ones", "mt_optim_free",
-    "mt_optim_set_lr", "mt_optim_step", "mt_optim_zero_grad", "mt_pad", "mt_permute",
-    "mt_pow_scalar", "mt_rand", "mt_randn", "mt_randn_on", "mt_relu", "mt_requires_grad",
-    "mt_reshape", "mt_rms_norm", "mt_rsqrt", "mt_scalar_f64", "mt_scope_enter", "mt_scope_exit",
-    "mt_scope_size", "mt_set_float32_matmul_precision", "mt_set_grad_enabled",
-    "mt_set_requires_grad", "mt_sgd", "mt_sigmoid", "mt_silu", "mt_sin", "mt_size", "mt_softmax",
-    "mt_solve", "mt_sqrt", "mt_squeeze", "mt_stack", "mt_sub", "mt_sum", "mt_sum_dim", "mt_tanh",
-    "mt_to_device", "mt_to_dtype", "mt_to_string", "mt_topk_indices", "mt_transpose",
-    "mt_unsqueeze", "mt_weights_count", "mt_weights_free", "mt_weights_get",
-    "mt_weights_get_stored", "mt_weights_name", "mt_weights_open", "mt_weights_writer_add",
-    "mt_weights_writer_free", "mt_weights_writer_new", "mt_weights_writer_save", "mt_where",
-    "mt_zero_grad", "mt_zeros"
+    "mt_floor", "mt_free", "mt_from_bytes", "mt_from_f64", "mt_from_i64", "mt_full", "mt_gather",
+    "mt_ge", "mt_gelu", "mt_gelu_tanh", "mt_grad", "mt_group_norm", "mt_gt", "mt_index_put",
+    "mt_index_select", "mt_interpolate", "mt_isfinite", "mt_isnan", "mt_item_f64", "mt_item_i64",
+    "mt_keep", "mt_last_error", "mt_last_error_len", "mt_layer_norm", "mt_layer_norm_shape",
+    "mt_le", "mt_lerp_inplace", "mt_linear", "mt_live_tensors", "mt_log", "mt_log_softmax", "mt_lt",
+    "mt_manual_seed", "mt_masked_scatter", "mt_matmul", "mt_max_pool2d", "mt_mean", "mt_mean_dim",
+    "mt_mps_allocated", "mt_mps_available", "mt_mse_loss", "mt_mul", "mt_mul_inplace",
+    "mt_mul_scalar", "mt_nan_to_num", "mt_narrow", "mt_nbytes", "mt_ndim", "mt_neg", "mt_numel",
+    "mt_ones", "mt_optim_free", "mt_optim_set_lr", "mt_optim_step", "mt_optim_zero_grad", "mt_pad",
+    "mt_permute", "mt_pow_scalar", "mt_rand", "mt_randn", "mt_randn_on", "mt_relu",
+    "mt_requires_grad", "mt_reshape", "mt_resize", "mt_rms_norm", "mt_round", "mt_rsqrt",
+    "mt_scalar_f64", "mt_scope_enter", "mt_scope_exit", "mt_scope_size",
+    "mt_set_float32_matmul_precision", "mt_set_grad_enabled", "mt_set_requires_grad", "mt_sgd",
+    "mt_sigmoid", "mt_silu", "mt_sin", "mt_size", "mt_softmax", "mt_solve", "mt_sqrt", "mt_squeeze",
+    "mt_stack", "mt_sub", "mt_sum", "mt_sum_dim", "mt_tanh", "mt_to_device", "mt_to_dtype",
+    "mt_to_string", "mt_topk_indices", "mt_transpose", "mt_unsqueeze", "mt_weights_count",
+    "mt_weights_free", "mt_weights_get", "mt_weights_get_stored", "mt_weights_name",
+    "mt_weights_open", "mt_weights_writer_add", "mt_weights_writer_free", "mt_weights_writer_new",
+    "mt_weights_writer_save", "mt_where", "mt_zero_grad", "mt_zeros"
   ]
 
 -- --- calling the shim --------------------------------------------------------
@@ -556,6 +556,16 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 @pub fun gather (dim : Int) (index : Tensor) (t : Tensor) =
   tensorCall "mt_gather" [raw t, int dim, raw index]
 
+-- A copy of `t` with the rows (along dimension 0) that the `Int64` tensor
+-- `index` names replaced by the rows of `values`. Gradients flow to both.
+@pub fun indexPut (index : Tensor) (values : Tensor) (t : Tensor) =
+  tensorCall "mt_index_put" [raw t, raw index, raw values]
+
+-- A copy of `t` with the elements where the `Bool` tensor `mask` holds
+-- replaced, in row-major order, by the first elements of `source`.
+@pub fun maskedScatter (mask : Tensor) (source : Tensor) (t : Tensor) =
+  tensorCall "mt_masked_scatter" [raw t, raw mask, raw source]
+
 -- `length` slices of `t` along `dim`, from `start`.
 @pub fun narrow (dim : Int) (start : Int) (length : Int) (t : Tensor) =
   tensorCall "mt_narrow" [raw t, int dim, int start, int length]
@@ -619,6 +629,11 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 
 -- `1 / sqrt x`, elementwise.
 @pub fun rsqrt (a : Tensor) = tensorCall "mt_rsqrt" [raw a]
+
+@pub fun floor (a : Tensor) = tensorCall "mt_floor" [raw a]
+
+-- To the nearest integer, halves to the even one: `round` of 2.5 is 2.0.
+@pub fun round (a : Tensor) = tensorCall "mt_round" [raw a]
 
 -- `x * sigmoid x`.
 @pub fun silu (a : Tensor) = tensorCall "mt_silu" [raw a]
@@ -800,10 +815,22 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 @pub fun maxPool2d (kernel : Int) (stride : Int) (padding : Int) (input : Tensor) =
   tensorCall "mt_max_pool2d" [raw input, int kernel, int stride, int padding]
 
--- `input` (N, C, H, W) resized to `height` by `width`; `Bilinear` does not
--- align corners, as PyTorch does by default.
+fun interpolationCode (mode : Interpolation) : Int =
+  match mode with
+  | Nearest -> 0
+  | Bilinear -> 1
+  | Bicubic -> 2
+
+-- `input` (N, C, H, W) resized to `height` by `width`; `Bilinear` and
+-- `Bicubic` do not align corners, as PyTorch does by default.
 @pub fun interpolate (mode : Interpolation) (height : Int) (width : Int) (input : Tensor) =
-  tensorCall "mt_interpolate" [raw input, int height, int width, flag (mode == Bilinear)]
+  tensorCall "mt_resize" [raw input, int height, int width, int (interpolationCode mode), int 0]
+
+-- `interpolate` with antialiasing: shrinking, `Bilinear` and `Bicubic` filter
+-- every pixel a new one covers, giving what Pillow's resize gives, instead of
+-- sampling a few. Growing, it is `interpolate`. `Nearest` has none, and raises.
+@pub fun resizeAntialiased (mode : Interpolation) (height : Int) (width : Int) (input : Tensor) =
+  tensorCall "mt_resize" [raw input, int height, int width, int (interpolationCode mode), int 1]
 
 @pub fun dropout (p : Float) (training : Bool) (input : Tensor) =
   tensorCall "mt_dropout" [raw input, float p, flag training]
@@ -1244,7 +1271,7 @@ fun fitLine makeOptimizer (steps : Int) =
               | Err _ -> True)
             functionNames)
   in assertEq
-       (missing, V.length functionNames > 135)
+       (missing, V.length functionNames > 140)
        (Ok [], True)
        "each name resolves, and the list is the whole header"
 
@@ -1512,3 +1539,48 @@ fun sub' (a : Float) (b : Float) : Float = a - b
           [2.0, 1.0, 2.0, 3.0, 2.0]
         ))
        "comparisons, where, the non-finite, amin, max pooling and reflection"
+
+@test fun editsRoundScatterAndResizeAsPillowDoes () =
+  let got =
+    torch (\() ->
+      let x = fromFloats [5] [0.5, 1.5, 2.5, 0.0 - 1.5, 2.7] in
+      let rows = zeros [3, 2] in
+      let mask = gtScalar 0.0 (fromFloats [2, 2] [1.0, 0.0, 0.0, 1.0]) in
+      let checker =
+        reshape
+          [1, 1, 4, 4]
+          (fromFloats [16] [
+             1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0
+           ])
+      in (
+           (toFloats (floor x), toFloats (round x)),
+           toFloats (indexPut (fromInts [2] [2, 0]) (fromFloats [2, 2] [5.0, 6.0, 7.0, 8.0]) rows),
+           toFloats (maskedScatter mask (fromFloats [2] [9.0, 8.0]) (zeros [2, 2])),
+           (
+             V.zipWith near (toFloats (resizeAntialiased Bilinear 2 2 checker)) [
+               0.5102041,
+               0.4897959,
+               0.4897959,
+               0.5102041
+             ],
+             V.zipWith near (toFloats (resizeAntialiased Bicubic 2 2 checker)) [
+               0.5123284,
+               0.4876716,
+               0.4876716,
+               0.5123284
+             ],
+             shape (interpolate Bicubic 8 8 checker),
+             match toResult (\() -> resizeAntialiased Nearest 2 2 checker) with
+             | Err _ -> True
+             | Ok _ -> False
+           )
+         ))
+  in assertEq
+       got
+       (Ok (
+          ([0.0, 1.0, 2.0, 0.0 - 2.0, 2.0], [0.0, 2.0, 2.0, 0.0 - 2.0, 3.0]),
+          [7.0, 8.0, 0.0, 0.0, 5.0, 6.0],
+          [9.0, 0.0, 0.0, 8.0],
+          ([True, True, True, True], [True, True, True, True], [1, 1, 8, 8], True)
+        ))
+       "floor, round half to even, rows put by index, a masked scatter, and a checkerboard shrunk as Pillow shrinks it"

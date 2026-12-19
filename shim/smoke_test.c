@@ -371,7 +371,11 @@ static void test_training_controls(void) {
   CHECK(reflected && mt_size(reflected, 3) == 3);
   mt_tensor small = mt_compare_scalar(target, 3.5, 0);
   CHECK(small && mt_dtype(small) == MT_BOOL && mt_copy_i64(small, (int64_t[2]){0}, 2) == 2);
-  mt_free(row); mt_free(padded); mt_free(big); mt_free(reflected); mt_free(small);
+  mt_tensor shrunk = mt_resize(row, 1, 1, 2, 1);
+  CHECK(shrunk && close_to(mt_item_f64(shrunk), 1.0));
+  mt_tensor rounded = mt_round(target);
+  CHECK(rounded && mt_copy_f64(rounded, out, 2) == 2 && close_to(out[1], 4.0));
+  mt_free(row); mt_free(padded); mt_free(big); mt_free(reflected); mt_free(small); mt_free(shrunk); mt_free(rounded);
 
   mt_tensor ema = mt_zeros(s2, 1, MT_FLOAT32, MT_CPU);
   mt_lerp_inplace(ema, target, 0.5);

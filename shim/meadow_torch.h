@@ -121,6 +121,12 @@ mt_tensor mt_index_select(mt_tensor t, int64_t dim, mt_tensor index);
  * rank, names. */
 mt_tensor mt_gather(mt_tensor t, int64_t dim, mt_tensor index);
 mt_tensor mt_narrow(mt_tensor t, int64_t dim, int64_t start, int64_t length);
+/* A copy of `t` with the rows (along dimension 0) that the int64 tensor
+ * `index` names replaced by those of `values`; differentiable. */
+mt_tensor mt_index_put(mt_tensor t, mt_tensor index, mt_tensor values);
+/* A copy of `t` with the elements where the bool tensor `mask` holds replaced,
+ * in row-major order, by the first elements of `source`. */
+mt_tensor mt_masked_scatter(mt_tensor t, mt_tensor mask, mt_tensor source);
 /* The dimensions of `t` in the order `dims` names them. */
 mt_tensor mt_permute(mt_tensor t, const int64_t *dims, int64_t ndim);
 
@@ -152,6 +158,9 @@ mt_tensor mt_silu(mt_tensor a);
 /* GELU with PyTorch's tanh approximation (approximate="tanh"). */
 mt_tensor mt_gelu_tanh(mt_tensor a);
 mt_tensor mt_rsqrt(mt_tensor a);
+mt_tensor mt_floor(mt_tensor a);
+/* To the nearest integer, halves to the even one, as torch.round. */
+mt_tensor mt_round(mt_tensor a);
 mt_tensor mt_sin(mt_tensor a);
 mt_tensor mt_cos(mt_tensor a);
 
@@ -219,6 +228,10 @@ mt_tensor mt_avg_pool2d(mt_tensor input, int64_t kernel, int64_t stride);
 /* `input` (N, C, H, W) resized to `height` by `width`: nearest-neighbour if
  * `bilinear` is 0, else bilinear without aligned corners. */
 mt_tensor mt_interpolate(mt_tensor input, int64_t height, int64_t width, int64_t bilinear);
+/* `input` (N, C, H, W) resized to `height` by `width`. `mode` 0 is nearest,
+ * 1 bilinear, 2 bicubic, corners not aligned. With `antialias`, bilinear and
+ * bicubic filter what they shrink, as Pillow does. */
+mt_tensor mt_resize(mt_tensor input, int64_t height, int64_t width, int64_t mode, int64_t antialias);
 mt_tensor mt_dropout(mt_tensor input, double p, int64_t training);
 /* `logits` is (N, C), `target` is int64 (N); mean reduction. */
 mt_tensor mt_cross_entropy(mt_tensor logits, mt_tensor target);
