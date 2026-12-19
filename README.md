@@ -61,7 +61,7 @@ Then depend on the package:
 
 ```toml
 [dependencies]
-Torch = { git = "https://github.com/meadow-lang/MeadowTorch", version = "0.8.0" }
+Torch = { git = "https://github.com/meadow-lang/MeadowTorch", version = "0.9.0" }
 
 [profile.debug]
 threads = 1
@@ -95,8 +95,9 @@ Creation (`zeros`, `ones`, `full`, `randn`, `randnOn`, `rand`, `arange`,
 (`toFloats`, `toInts`, `toBytes`), device and dtype conversion over `Float32`,
 `Float64`, `Int64`, `Bool`, `UInt8`, `BFloat16` and `Float16`, shape operations
 (`permute` among them), broadcasting arithmetic, `clamp`, linear solves,
-reductions, `linear`, `embedding`, `layerNorm`, `rmsNorm`, `groupNorm`,
-`dropout`, `attention`, `silu`, `conv2d`, `convTranspose2d`, `avgPool2d`,
+reductions (`amax` among them), `rsqrt`, `linear`, `embedding`, `layerNorm` and
+`layerNormWith` (any eps, weight and bias optional), `rmsNorm`, `groupNorm`,
+`dropout`, `attention` and `attentionMasked`, `silu`, `geluTanh`, `pad`, `conv2d`, `convTranspose2d`, `avgPool2d`,
 `interpolate` (nearest and bilinear), `crossEntropy` (with ignored targets),
 `mseLoss`, autograd, `clipGradNorm`, the SGD and AdamW optimizers with
 `setLearningRate` for schedules, `lerpInPlace` for a moving average of weights,

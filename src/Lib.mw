@@ -104,6 +104,12 @@ use Device.*
 
 use Interpolation.*
 
+-- What `pad` fills the new border with.
+@derive(Debug, PartialEq)
+@pub data Padding = Zeros | Replicate
+
+use Padding.*
+
 -- The open shim library, with its functions already looked up by name.
 @pub record Shim = {
   @pub library : Library,
@@ -177,29 +183,30 @@ fun withShim (lib : Library) body =
 -- by being looked up when it is called; a test checks that none is.
 def functionNames =
   [
-    "mt_abs", "mt_adamw", "mt_add", "mt_add_inplace", "mt_add_scalar", "mt_allclose", "mt_arange",
-    "mt_argmax", "mt_attention", "mt_autocast_enter", "mt_autocast_exit", "mt_avg_pool2d",
-    "mt_backward", "mt_bincount", "mt_cat", "mt_clamp", "mt_clear_error", "mt_clip_grad_norm",
-    "mt_clone", "mt_conv2d", "mt_conv_transpose2d", "mt_copy_bytes", "mt_copy_f64", "mt_copy_i64",
-    "mt_cos", "mt_cross_entropy", "mt_cross_entropy_ignoring", "mt_cuda_available", "mt_detach",
-    "mt_device", "mt_div", "mt_dropout", "mt_dtype", "mt_embedding", "mt_eq", "mt_exp", "mt_free",
-    "mt_from_bytes", "mt_from_f64", "mt_from_i64", "mt_full", "mt_gather", "mt_gelu", "mt_grad",
-    "mt_group_norm", "mt_index_select", "mt_interpolate", "mt_item_f64", "mt_item_i64", "mt_keep",
-    "mt_last_error", "mt_last_error_len", "mt_layer_norm", "mt_lerp_inplace", "mt_linear",
-    "mt_live_tensors", "mt_log", "mt_log_softmax", "mt_manual_seed", "mt_matmul", "mt_mean",
-    "mt_mean_dim", "mt_mps_allocated", "mt_mps_available", "mt_mse_loss", "mt_mul",
-    "mt_mul_inplace", "mt_mul_scalar", "mt_narrow", "mt_nbytes", "mt_ndim", "mt_neg", "mt_numel",
-    "mt_ones", "mt_optim_free", "mt_optim_set_lr", "mt_optim_step", "mt_optim_zero_grad",
-    "mt_permute", "mt_pow_scalar", "mt_rand", "mt_randn", "mt_randn_on", "mt_relu",
-    "mt_requires_grad", "mt_reshape", "mt_rms_norm", "mt_scalar_f64", "mt_scope_enter",
-    "mt_scope_exit", "mt_scope_size", "mt_set_float32_matmul_precision", "mt_set_grad_enabled",
-    "mt_set_requires_grad", "mt_sgd", "mt_sigmoid", "mt_silu", "mt_sin", "mt_size", "mt_softmax",
-    "mt_solve", "mt_sqrt", "mt_squeeze", "mt_stack", "mt_sub", "mt_sum", "mt_sum_dim", "mt_tanh",
-    "mt_to_device", "mt_to_dtype", "mt_to_string", "mt_topk_indices", "mt_transpose",
-    "mt_unsqueeze", "mt_weights_count", "mt_weights_free", "mt_weights_get",
-    "mt_weights_get_stored", "mt_weights_name", "mt_weights_open", "mt_weights_writer_add",
-    "mt_weights_writer_free", "mt_weights_writer_new", "mt_weights_writer_save", "mt_zero_grad",
-    "mt_zeros"
+    "mt_abs", "mt_adamw", "mt_add", "mt_add_inplace", "mt_add_scalar", "mt_allclose", "mt_amax",
+    "mt_amax_dim", "mt_arange", "mt_argmax", "mt_attention", "mt_attention_masked",
+    "mt_autocast_enter", "mt_autocast_exit", "mt_avg_pool2d", "mt_backward", "mt_bincount",
+    "mt_cat", "mt_clamp", "mt_clear_error", "mt_clip_grad_norm", "mt_clone", "mt_conv2d",
+    "mt_conv_transpose2d", "mt_copy_bytes", "mt_copy_f64", "mt_copy_i64", "mt_cos",
+    "mt_cross_entropy", "mt_cross_entropy_ignoring", "mt_cuda_available", "mt_detach", "mt_device",
+    "mt_div", "mt_dropout", "mt_dtype", "mt_embedding", "mt_eq", "mt_exp", "mt_free",
+    "mt_from_bytes", "mt_from_f64", "mt_from_i64", "mt_full", "mt_gather", "mt_gelu",
+    "mt_gelu_tanh", "mt_grad", "mt_group_norm", "mt_index_select", "mt_interpolate", "mt_item_f64",
+    "mt_item_i64", "mt_keep", "mt_last_error", "mt_last_error_len", "mt_layer_norm",
+    "mt_layer_norm_shape", "mt_lerp_inplace", "mt_linear", "mt_live_tensors", "mt_log",
+    "mt_log_softmax", "mt_manual_seed", "mt_matmul", "mt_mean", "mt_mean_dim", "mt_mps_allocated",
+    "mt_mps_available", "mt_mse_loss", "mt_mul", "mt_mul_inplace", "mt_mul_scalar", "mt_narrow",
+    "mt_nbytes", "mt_ndim", "mt_neg", "mt_numel", "mt_ones", "mt_optim_free", "mt_optim_set_lr",
+    "mt_optim_step", "mt_optim_zero_grad", "mt_pad", "mt_permute", "mt_pow_scalar", "mt_rand",
+    "mt_randn", "mt_randn_on", "mt_relu", "mt_requires_grad", "mt_reshape", "mt_rms_norm",
+    "mt_rsqrt", "mt_scalar_f64", "mt_scope_enter", "mt_scope_exit", "mt_scope_size",
+    "mt_set_float32_matmul_precision", "mt_set_grad_enabled", "mt_set_requires_grad", "mt_sgd",
+    "mt_sigmoid", "mt_silu", "mt_sin", "mt_size", "mt_softmax", "mt_solve", "mt_sqrt", "mt_squeeze",
+    "mt_stack", "mt_sub", "mt_sum", "mt_sum_dim", "mt_tanh", "mt_to_device", "mt_to_dtype",
+    "mt_to_string", "mt_topk_indices", "mt_transpose", "mt_unsqueeze", "mt_weights_count",
+    "mt_weights_free", "mt_weights_get", "mt_weights_get_stored", "mt_weights_name",
+    "mt_weights_open", "mt_weights_writer_add", "mt_weights_writer_free", "mt_weights_writer_new",
+    "mt_weights_writer_save", "mt_zero_grad", "mt_zeros"
   ]
 
 -- --- calling the shim --------------------------------------------------------
@@ -605,6 +612,12 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 
 @pub fun gelu (a : Tensor) = tensorCall "mt_gelu" [raw a]
 
+-- GELU with the tanh approximation, PyTorch's `approximate="tanh"`.
+@pub fun geluTanh (a : Tensor) = tensorCall "mt_gelu_tanh" [raw a]
+
+-- `1 / sqrt x`, elementwise.
+@pub fun rsqrt (a : Tensor) = tensorCall "mt_rsqrt" [raw a]
+
 -- `x * sigmoid x`.
 @pub fun silu (a : Tensor) = tensorCall "mt_silu" [raw a]
 
@@ -624,6 +637,12 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 @pub fun meanDim (dim : Int) (a : Tensor) = tensorCall "mt_mean_dim" [raw a, int dim, int 0]
 
 @pub fun argmax (dim : Int) (a : Tensor) = tensorCall "mt_argmax" [raw a, int dim, int 0]
+
+-- The largest element, as a zero-dimensional tensor.
+@pub fun amax (a : Tensor) = tensorCall "mt_amax" [raw a]
+
+-- The largest along `dim`, which is dropped.
+@pub fun amaxDim (dim : Int) (a : Tensor) = tensorCall "mt_amax_dim" [raw a, int dim, int 0]
 
 -- The positions of the `k` largest elements along `dim`, largest first.
 @pub fun topkIndices (k : Int) (dim : Int) (a : Tensor) =
@@ -659,6 +678,41 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 -- Normalize over the trailing dimensions `weight` has.
 @pub fun layerNorm (weight : Tensor) (bias : Tensor) (input : Tensor) =
   tensorCall "mt_layer_norm" [raw input, raw weight, raw bias, float 0.00001]
+
+-- Layer normalization over the trailing dimensions `shape` names, with `eps`
+-- and an optional elementwise `weight` and `bias`: `layerNormWith 0.000001
+-- [d] None None x` is the form without an affine transform.
+@pub fun layerNormWith
+    (eps : Float)
+    (shape : [Int])
+    (weight : Maybe Tensor)
+    (bias : Maybe Tensor)
+    (input : Tensor) =
+  let f = sym "mt_layer_norm_shape" in
+  let w = match weight with | Just t -> raw t | None -> ptr Ffi.null in
+  let b = match bias with | Just t -> raw t | None -> ptr Ffi.null in
+  let answer =
+    withInts shape (\p -> Ffi.callPtr f [raw input, ptr p, int (V.length shape), w, b, float eps])
+  in tensorOf "layerNormWith" (ok answer)
+
+-- Pad the last two dimensions: `left` and `right` columns on the last, `top`
+-- and `bottom` rows on the one before, as `torch.nn.functional.pad` does with
+-- `(left, right, top, bottom)`.
+@pub fun pad
+    (mode : Padding)
+    (left : Int)
+    (right : Int)
+    (top : Int)
+    (bottom : Int)
+    (input : Tensor) =
+  tensorCall "mt_pad" [
+    raw input,
+    int left,
+    int right,
+    int top,
+    int bottom,
+    flag (mode == Replicate)
+  ]
 
 -- Divide by the root mean square over the trailing dimensions `weight` has,
 -- plus `eps`, and scale by `weight`.
@@ -725,6 +779,18 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 -- `causal`, a position attends only to itself and earlier ones.
 @pub fun attention (causal : Bool) (query : Tensor) (key : Tensor) (value : Tensor) =
   tensorCall "mt_attention" [raw query, raw key, raw value, flag causal]
+
+-- `attention` with `mask`, broadcastable to (..., T, S): a `Bool` mask says
+-- which keys each query may attend to (a key-padding mask is (N, 1, 1, S)),
+-- and a floating one is added to the scores. libtorch refuses a mask together
+-- with `causal`; fold causality into the mask instead.
+@pub fun attentionMasked
+    (causal : Bool)
+    (mask : Tensor)
+    (query : Tensor)
+    (key : Tensor)
+    (value : Tensor) =
+  tensorCall "mt_attention_masked" [raw query, raw key, raw value, raw mask, flag causal]
 
 -- --- autograd ----------------------------------------------------------------
 
@@ -1133,7 +1199,7 @@ fun fitLine makeOptimizer (steps : Int) =
               | Err _ -> True)
             functionNames)
   in assertEq
-       (missing, V.length functionNames > 115)
+       (missing, V.length functionNames > 125)
        (Ok [], True)
        "each name resolves, and the list is the whole header"
 
@@ -1318,3 +1384,41 @@ fun sub' (a : Float) (b : Float) : Float = a - b
           [1, 1, 4, 4]
         ))
        "a 3x3 sum, normalized groups, an upsampling, an average and two resizes"
+
+@test fun qwenImageNeedsTheseToo () =
+  let got =
+    torch (\() ->
+      let x = fromFloats [1, 4] [1.0, 2.0, 3.0, 4.0] in
+      let normed = layerNormWith 0.000001 [4] None None x in
+      let affine = layerNormWith 0.00001 [4] (Just (full [4] 2.0)) (Just (ones [4])) x in
+      let image = reshape [1, 1, 2, 2] x in
+      let q = zeros [1, 1, 1, 2] in
+      let k = zeros [1, 1, 3, 2] in
+      let v = fromFloats [1, 1, 3, 1] [3.0, 6.0, 9.0] in
+      let keep = eq (fromInts [1, 1, 1, 3] [1, 1, 0]) (ones [1, 1, 1, 3]) in
+      let additive = fromFloats [1, 1, 1, 3] [0.0, 0.0 - 1000000.0, 0.0] in
+      (
+        (near (item (mean normed)) 0.0, near (item (mean (mul normed normed))) 1.0),
+        near (item (mean affine)) 1.0,
+        (
+          near (item (geluTanh (scalar 1.0))) 0.841192,
+          toFloats (rsqrt (fromFloats [2] [4.0, 0.25]))
+        ),
+        (item (amax x), toFloats (amaxDim 2 image)),
+        (toFloats (pad Zeros 1 0 0 1 image), toFloats (pad Replicate 0 1 0 0 image)),
+        (
+          toFloats (attentionMasked False keep q k v),
+          toFloats (attentionMasked False additive q k v)
+        )
+      ))
+  in assertEq
+       got
+       (Ok (
+          (True, True),
+          True,
+          (True, [0.5, 2.0]),
+          (4.0, [3.0, 4.0]),
+          ([0.0, 1.0, 2.0, 0.0, 3.0, 4.0, 0.0, 0.0, 0.0], [1.0, 2.0, 2.0, 3.0, 4.0, 4.0]),
+          ([4.5], [6.0])
+        ))
+       "layer norm with eps and without affine, tanh GELU, rsqrt, amax, padding, and masked attention"
