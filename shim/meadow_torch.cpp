@@ -1,9 +1,11 @@
 #include "meadow_torch.h"
 
 #include <torch/torch.h>
+#include <ATen/autocast_mode.h>
 #include <ATen/detail/MPSHooksInterface.h>
 
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <memory>
@@ -31,6 +33,10 @@ struct weight_entry {
   uint64_t end = 0;
 };
 
+struct mt_weights_writer_s {
+  std::vector<std::pair<std::string, torch::Tensor>> tensors;
+};
+
 struct mt_weights_s {
   std::string path;
   // Where tensor data starts in the file: after the length and the header.
@@ -47,6 +53,14 @@ std::atomic<int64_t> live_tensors{0};
 // Handles made while a scope is open belong to the innermost one and are freed
 // when it exits, unless freed or kept first.
 thread_local std::vector<std::unordered_set<mt_tensor>> scopes;
+
+// What mt_autocast_enter changed, to put back on the matching exit.
+struct autocast_saved {
+  at::DeviceType device;
+  bool enabled;
+  at::ScalarType dtype;
+};
+thread_local std::vector<autocast_saved> autocasts;
 
 void set_error(const char *what) {
   last_error = what;
@@ -97,6 +111,9 @@ torch::Dtype dtype_of(int64_t code) {
   case MT_FLOAT64: return torch::kFloat64;
   case MT_INT64: return torch::kInt64;
   case MT_BOOL: return torch::kBool;
+  case MT_UINT8: return torch::kUInt8;
+  case MT_BFLOAT16: return torch::kBFloat16;
+  case MT_FLOAT16: return torch::kFloat16;
   }
   throw std::invalid_argument("unknown dtype code " + std::to_string(code));
 }
@@ -107,6 +124,9 @@ int64_t dtype_code(torch::Dtype d) {
   case torch::kFloat64: return MT_FLOAT64;
   case torch::kInt64: return MT_INT64;
   case torch::kBool: return MT_BOOL;
+  case torch::kUInt8: return MT_UINT8;
+  case torch::kBFloat16: return MT_BFLOAT16;
+  case torch::kFloat16: return MT_FLOAT16;
   default: throw std::invalid_argument("tensor has a dtype the shim does not expose");
   }
 }
@@ -291,6 +311,57 @@ torch::Dtype stored_dtype(const std::string &name) {
   return it->second;
 }
 
+// The safetensors name of a dtype the shim exposes.
+const char *stored_name(torch::Dtype d) {
+  switch (d) {
+  case torch::kFloat32: return "F32";
+  case torch::kFloat64: return "F64";
+  case torch::kInt64: return "I64";
+  case torch::kBool: return "BOOL";
+  case torch::kUInt8: return "U8";
+  case torch::kBFloat16: return "BF16";
+  case torch::kFloat16: return "F16";
+  default: throw std::invalid_argument("tensor has a dtype the shim does not expose");
+  }
+}
+
+// A JSON string, for a name in a safetensors header.
+std::string json_string(const std::string &s) {
+  std::string out = "\"";
+  for (char c : s) {
+    switch (c) {
+    case '"': out += "\\\""; break;
+    case '\\': out += "\\\\"; break;
+    case '\n': out += "\\n"; break;
+    case '\t': out += "\\t"; break;
+    case '\r': out += "\\r"; break;
+    case '\b': out += "\\b"; break;
+    case '\f': out += "\\f"; break;
+    default:
+      if (static_cast<unsigned char>(c) < 0x20) throw std::invalid_argument("a weight's name has a control character");
+      out.push_back(c);
+    }
+  }
+  out.push_back('"');
+  return out;
+}
+
+// Read the tensor `name` from `w` in the dtype it is stored as.
+torch::Tensor read_stored(mt_weights w, const char *name) {
+  if (w == nullptr || name == nullptr) throw std::invalid_argument("null weights handle or name");
+  auto found = w->index.find(name);
+  if (found == w->index.end()) throw std::invalid_argument(w->path + " has no tensor named " + name);
+  const weight_entry &e = w->entries[found->second];
+  torch::Tensor t = torch::empty(e.shape, stored_dtype(e.dtype));
+  uint64_t bytes = e.end - e.begin;
+  if (bytes != t.nbytes()) throw std::invalid_argument(std::string(name) + ": the data does not fit its shape");
+  std::ifstream file(w->path, std::ios::binary);
+  file.seekg(static_cast<std::streamoff>(w->data_start + e.begin));
+  file.read(static_cast<char *>(t.data_ptr()), static_cast<std::streamsize>(bytes));
+  if (!file) throw std::invalid_argument(w->path + " ends inside " + name);
+  return t;
+}
+
 } // namespace
 
 #define MT_BINARY(name, expr)                                                                      \
@@ -346,6 +417,37 @@ int64_t mt_mps_allocated(void) {
   });
 }
 int64_t mt_live_tensors(void) { return live_tensors.load(); }
+void mt_set_float32_matmul_precision(const char *precision) {
+  guard_void([&] {
+    std::string p = precision ? precision : "";
+    if (p != "highest" && p != "high" && p != "medium") {
+      throw std::invalid_argument("the float32 matmul precision is highest, high or medium, not " + p);
+    }
+    at::globalContext().setFloat32MatmulPrecision(p);
+  });
+}
+void mt_autocast_enter(int64_t device, int64_t dtype) {
+  guard_void([&] {
+    at::DeviceType d = device_of(device).type();
+    at::ScalarType want = dtype_of(dtype);
+    if (!at::isFloatingType(want)) throw std::invalid_argument("autocast takes a floating dtype");
+    autocasts.push_back({d, at::autocast::is_autocast_enabled(d), at::autocast::get_autocast_dtype(d)});
+    at::autocast::set_autocast_dtype(d, want);
+    at::autocast::set_autocast_enabled(d, true);
+    at::autocast::increment_nesting();
+  });
+}
+void mt_autocast_exit(void) {
+  guard_void([&] {
+    if (autocasts.empty()) throw std::invalid_argument("mt_autocast_exit without a matching mt_autocast_enter");
+    autocast_saved saved = autocasts.back();
+    autocasts.pop_back();
+    at::autocast::set_autocast_enabled(saved.device, saved.enabled);
+    at::autocast::set_autocast_dtype(saved.device, saved.dtype);
+    // The casts autocast cached are kept until the outermost region ends.
+    if (at::autocast::decrement_nesting() == 0) at::autocast::clear_cache();
+  });
+}
 
 // --- creation ----------------------------------------------------------------
 
@@ -364,6 +466,9 @@ mt_tensor mt_randn(const int64_t *shape, int64_t ndim, int64_t device) {
 }
 mt_tensor mt_rand(const int64_t *shape, int64_t ndim, int64_t device) {
   return guard_tensor([&] { return torch::rand(shape_of(shape, ndim)).to(device_of(device)); });
+}
+mt_tensor mt_randn_on(const int64_t *shape, int64_t ndim, int64_t device) {
+  return guard_tensor([&] { return torch::randn(shape_of(shape, ndim), options(MT_FLOAT32, device)); });
 }
 mt_tensor mt_arange(int64_t start, int64_t end, int64_t step, int64_t device) {
   return guard_tensor([&] { return torch::arange(start, end, step, options(MT_INT64, device)); });
@@ -388,6 +493,22 @@ mt_tensor mt_from_i64(const int64_t *data, int64_t len, const int64_t *shape, in
     check_len(len, dims);
     torch::Tensor t = torch::empty(dims, torch::kInt64);
     if (len > 0) std::memcpy(t.data_ptr<int64_t>(), data, static_cast<size_t>(len) * sizeof(int64_t));
+    return t.to(device_of(device));
+  });
+}
+
+mt_tensor mt_from_bytes(const uint8_t *data, int64_t len, const int64_t *shape, int64_t ndim, int64_t dtype,
+                        int64_t device) {
+  return guard_tensor([&] {
+    torch::Tensor t = torch::empty(shape_of(shape, ndim), dtype_of(dtype));
+    if (len != static_cast<int64_t>(t.nbytes())) {
+      throw std::invalid_argument("data has " + std::to_string(len) + " bytes but the shape and dtype hold " +
+                                  std::to_string(t.nbytes()));
+    }
+    if (len > 0) {
+      if (data == nullptr) throw std::invalid_argument("null data");
+      std::memcpy(t.data_ptr(), data, static_cast<size_t>(len));
+    }
     return t.to(device_of(device));
   });
 }
@@ -452,6 +573,19 @@ int64_t mt_item_i64(mt_tensor t) {
 }
 int64_t mt_copy_f64(mt_tensor t, double *out, int64_t cap) { return copy_out<double>(t, out, cap, torch::kFloat64); }
 int64_t mt_copy_i64(mt_tensor t, int64_t *out, int64_t cap) { return copy_out<int64_t>(t, out, cap, torch::kInt64); }
+int64_t mt_nbytes(mt_tensor t) {
+  return guard<int64_t>(0, [&] { return static_cast<int64_t>(get(t).nbytes()); });
+}
+int64_t mt_copy_bytes(mt_tensor t, uint8_t *out, int64_t cap) {
+  return guard<int64_t>(0, [&]() -> int64_t {
+    if (cap <= 0) return 0;
+    if (out == nullptr) throw std::invalid_argument("null output buffer");
+    torch::Tensor flat = get(t).detach().to(torch::kCPU).contiguous();
+    int64_t n = std::min<int64_t>(cap, static_cast<int64_t>(flat.nbytes()));
+    std::memcpy(out, flat.data_ptr(), static_cast<size_t>(n));
+    return n;
+  });
+}
 int64_t mt_to_string(mt_tensor t, char *out, int64_t cap) {
   return guard<int64_t>(0, [&] {
     std::ostringstream s;
@@ -505,6 +639,10 @@ mt_tensor mt_narrow(mt_tensor t, int64_t dim, int64_t start, int64_t length) {
   return guard_tensor([&] { return get(t).narrow(dim, start, length); });
 }
 
+mt_tensor mt_permute(mt_tensor t, const int64_t *dims, int64_t ndim) {
+  return guard_tensor([&] { return get(t).permute(shape_of(dims, ndim)); });
+}
+
 // --- arithmetic --------------------------------------------------------------
 
 MT_BINARY(mt_add, x + y)
@@ -523,6 +661,9 @@ mt_tensor mt_mul_scalar(mt_tensor a, double s) {
 mt_tensor mt_pow_scalar(mt_tensor a, double exponent) {
   return guard_tensor([&] { return get(a).pow(exponent); });
 }
+mt_tensor mt_clamp(mt_tensor a, double min, double max) {
+  return guard_tensor([&] { return get(a).clamp(min, max); });
+}
 
 // --- unary -------------------------------------------------------------------
 
@@ -535,6 +676,7 @@ MT_UNARY(mt_tanh, x.tanh())
 MT_UNARY(mt_sigmoid, x.sigmoid())
 MT_UNARY(mt_relu, x.relu())
 MT_UNARY(mt_gelu, torch::gelu(x))
+MT_UNARY(mt_silu, torch::silu(x))
 MT_UNARY(mt_sin, x.sin())
 MT_UNARY(mt_cos, x.cos())
 
@@ -585,6 +727,38 @@ mt_tensor mt_layer_norm(mt_tensor input, mt_tensor weight, mt_tensor bias, doubl
   return guard_tensor([&] {
     const torch::Tensor &w = get(weight);
     return torch::layer_norm(get(input), w.sizes(), w, get(bias), eps);
+  });
+}
+mt_tensor mt_rms_norm(mt_tensor input, mt_tensor weight, double eps) {
+  return guard_tensor([&] {
+    const torch::Tensor &w = get(weight);
+    return torch::rms_norm(get(input), w.sizes(), w, eps);
+  });
+}
+mt_tensor mt_group_norm(mt_tensor input, int64_t groups, mt_tensor weight, mt_tensor bias, double eps) {
+  return guard_tensor([&] { return torch::group_norm(get(input), groups, get(weight), get(bias), eps); });
+}
+mt_tensor mt_conv2d(mt_tensor input, mt_tensor weight, mt_tensor bias, int64_t stride, int64_t padding,
+                    int64_t groups) {
+  return guard_tensor([&] {
+    return torch::conv2d(get(input), get(weight), bias ? bias->t : torch::Tensor(), {stride, stride},
+                         {padding, padding}, {1, 1}, groups);
+  });
+}
+mt_tensor mt_conv_transpose2d(mt_tensor input, mt_tensor weight, mt_tensor bias, int64_t stride, int64_t padding,
+                              int64_t output_padding, int64_t groups) {
+  return guard_tensor([&] {
+    return torch::conv_transpose2d(get(input), get(weight), bias ? bias->t : torch::Tensor(), {stride, stride},
+                                   {padding, padding}, {output_padding, output_padding}, groups);
+  });
+}
+mt_tensor mt_avg_pool2d(mt_tensor input, int64_t kernel, int64_t stride) {
+  return guard_tensor([&] { return torch::avg_pool2d(get(input), {kernel, kernel}, {stride, stride}); });
+}
+mt_tensor mt_interpolate(mt_tensor input, int64_t height, int64_t width, int64_t bilinear) {
+  return guard_tensor([&] {
+    if (bilinear != 0) return torch::upsample_bilinear2d(get(input), {height, width}, false);
+    return torch::upsample_nearest2d(get(input), {height, width});
   });
 }
 mt_tensor mt_dropout(mt_tensor input, double p, int64_t training) {
@@ -646,6 +820,16 @@ void mt_add_inplace(mt_tensor t, mt_tensor other, double alpha) {
     x.add_(get(other), alpha);
   });
 }
+void mt_lerp_inplace(mt_tensor t, mt_tensor end, double weight) {
+  guard_void([&] {
+    torch::NoGradGuard no_grad;
+    torch::Tensor x = get(t);
+    x.lerp_(get(end), weight);
+  });
+}
+double mt_clip_grad_norm(const mt_tensor *params, int64_t n, double max_norm) {
+  return guard<double>(0.0, [&] { return torch::nn::utils::clip_grad_norm_(list_of(params, n), max_norm); });
+}
 
 // --- optimizers --------------------------------------------------------------
 
@@ -672,6 +856,12 @@ void mt_optim_zero_grad(mt_optim o) {
   guard_void([&] {
     if (o == nullptr) throw std::invalid_argument("null optimizer handle");
     o->o->zero_grad();
+  });
+}
+void mt_optim_set_lr(mt_optim o, double lr) {
+  guard_void([&] {
+    if (o == nullptr) throw std::invalid_argument("null optimizer handle");
+    for (auto &group : o->o->param_groups()) group.options().set_lr(lr);
   });
 }
 void mt_optim_free(mt_optim o) { delete o; }
@@ -721,21 +911,77 @@ const char *mt_weights_name(mt_weights w, int64_t i) {
 }
 mt_tensor mt_weights_get(mt_weights w, const char *name) {
   return guard_tensor([&] {
-    if (w == nullptr || name == nullptr) throw std::invalid_argument("null weights handle or name");
-    auto found = w->index.find(name);
-    if (found == w->index.end()) throw std::invalid_argument(w->path + " has no tensor named " + name);
-    const weight_entry &e = w->entries[found->second];
-    torch::Tensor t = torch::empty(e.shape, stored_dtype(e.dtype));
-    uint64_t bytes = e.end - e.begin;
-    if (bytes != t.nbytes()) throw std::invalid_argument(std::string(name) + ": the data does not fit its shape");
-    std::ifstream file(w->path, std::ios::binary);
-    file.seekg(static_cast<std::streamoff>(w->data_start + e.begin));
-    file.read(static_cast<char *>(t.data_ptr()), static_cast<std::streamsize>(bytes));
-    if (!file) throw std::invalid_argument(w->path + " ends inside " + name);
+    torch::Tensor t = read_stored(w, name);
     if (t.is_floating_point()) return t.scalar_type() == torch::kFloat64 ? t : t.to(torch::kFloat32);
-    return t.scalar_type() == torch::kBool ? t : t.to(torch::kInt64);
+    auto kind = t.scalar_type();
+    return kind == torch::kBool || kind == torch::kUInt8 ? t : t.to(torch::kInt64);
+  });
+}
+mt_tensor mt_weights_get_stored(mt_weights w, const char *name) {
+  return guard_tensor([&] {
+    torch::Tensor t = read_stored(w, name);
+    auto kind = t.scalar_type();
+    return kind == torch::kInt8 || kind == torch::kInt16 || kind == torch::kInt32 ? t.to(torch::kInt64) : t;
   });
 }
 void mt_weights_free(mt_weights w) { delete w; }
+
+mt_weights_writer mt_weights_writer_new(void) {
+  return guard<mt_weights_writer>(nullptr, [] { return new mt_weights_writer_s{}; });
+}
+void mt_weights_writer_add(mt_weights_writer w, const char *name, mt_tensor t) {
+  guard_void([&] {
+    if (w == nullptr || name == nullptr) throw std::invalid_argument("null weights writer or name");
+    if (std::string(name) == "__metadata__") throw std::invalid_argument("__metadata__ is not a tensor's name");
+    for (const auto &[have, _] : w->tensors) {
+      if (have == name) throw std::invalid_argument(std::string("two tensors are named ") + name);
+    }
+    torch::Tensor x = get(t).detach().to(torch::kCPU).contiguous();
+    stored_name(x.scalar_type());
+    w->tensors.emplace_back(name, std::move(x));
+  });
+}
+void mt_weights_writer_save(mt_weights_writer w, const char *path) {
+  guard_void([&] {
+    if (w == nullptr || path == nullptr) throw std::invalid_argument("null weights writer or path");
+    std::string header = "{";
+    uint64_t offset = 0;
+    for (size_t i = 0; i < w->tensors.size(); i++) {
+      const auto &[name, t] = w->tensors[i];
+      if (i > 0) header += ",";
+      header += json_string(name) + ":{\"dtype\":\"" + stored_name(t.scalar_type()) + "\",\"shape\":[";
+      for (int64_t d = 0; d < t.dim(); d++) header += (d > 0 ? "," : "") + std::to_string(t.size(d));
+      uint64_t end = offset + t.nbytes();
+      header += "],\"data_offsets\":[" + std::to_string(offset) + "," + std::to_string(end) + "]}";
+      offset = end;
+    }
+    header += "}";
+    // Padded with spaces so the data starts 8-byte aligned, as safetensors does.
+    while ((8 + header.size()) % 8 != 0) header.push_back(' ');
+    // Written beside it and renamed over it, so a run stopped halfway through
+    // leaves the last checkpoint whole.
+    std::string partial = std::string(path) + ".partial";
+    std::ofstream file(partial, std::ios::binary | std::ios::trunc);
+    if (!file) throw std::invalid_argument(std::string("cannot write ") + partial);
+    unsigned char raw[8];
+    uint64_t len = header.size();
+    for (int b = 0; b < 8; b++) raw[b] = static_cast<unsigned char>(len >> (8 * b));
+    file.write(reinterpret_cast<const char *>(raw), 8);
+    file.write(header.data(), static_cast<std::streamsize>(header.size()));
+    for (const auto &[name, t] : w->tensors) {
+      file.write(static_cast<const char *>(t.data_ptr()), static_cast<std::streamsize>(t.nbytes()));
+    }
+    file.close();
+    if (!file) {
+      std::remove(partial.c_str());
+      throw std::invalid_argument(std::string("could not finish writing ") + partial);
+    }
+    if (std::rename(partial.c_str(), path) != 0) {
+      std::remove(partial.c_str());
+      throw std::invalid_argument(std::string("could not rename ") + partial + " to " + path);
+    }
+  });
+}
+void mt_weights_writer_free(mt_weights_writer w) { delete w; }
 
 } // extern "C"

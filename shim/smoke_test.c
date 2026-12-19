@@ -287,6 +287,86 @@ static void test_cuda(void) {
   mt_free(a); mt_free(b); mt_free(sq); mt_free(loss); mt_free(g);
 }
 
+static void test_saving(void) {
+  /* Bytes in and out, a uint8 tensor through a file, and the dtypes kept. */
+  int64_t s2[] = {2}, s22[] = {2, 2};
+  uint8_t pixels[] = {0, 255};
+  mt_tensor u = mt_from_bytes(pixels, 2, s2, 1, MT_UINT8, MT_CPU);
+  CHECK(u && mt_dtype(u) == MT_UINT8 && mt_nbytes(u) == 2);
+  double f[] = {1.5, -2, 0.25, 4};
+  mt_tensor h = mt_from_f64(f, 4, s22, 2, MT_BFLOAT16, MT_CPU);
+  CHECK(h && mt_dtype(h) == MT_BFLOAT16 && mt_nbytes(h) == 8);
+  CHECK(mt_from_bytes(pixels, 2, s22, 2, MT_UINT8, MT_CPU) == NULL && mt_last_error() != NULL);
+  mt_clear_error();
+
+  mt_weights_writer w = mt_weights_writer_new();
+  mt_weights_writer_add(w, "pixels", u);
+  mt_weights_writer_add(w, "half \"quoted\"", h);
+  mt_weights_writer_add(w, "pixels", u);
+  CHECK(mt_last_error() != NULL);
+  mt_clear_error();
+  mt_weights_writer_save(w, "shim/build/saved.safetensors");
+  CHECK(mt_last_error() == NULL);
+  mt_weights_writer_free(w);
+
+  mt_weights r = mt_weights_open("shim/build/saved.safetensors");
+  CHECK(r && mt_weights_count(r) == 2 && strcmp(mt_weights_name(r, 1), "half \"quoted\"") == 0);
+  mt_tensor u2 = mt_weights_get(r, "pixels");
+  mt_tensor h2 = mt_weights_get(r, "half \"quoted\"");
+  mt_tensor h3 = mt_weights_get_stored(r, "half \"quoted\"");
+  uint8_t back[2] = {1, 1};
+  CHECK(u2 && mt_dtype(u2) == MT_UINT8 && mt_copy_bytes(u2, back, 2) == 2 && back[0] == 0 && back[1] == 255);
+  double out[4];
+  CHECK(h2 && mt_dtype(h2) == MT_FLOAT32 && mt_copy_f64(h2, out, 4) == 4 && close_to(out[1], -2.0));
+  CHECK(h3 && mt_dtype(h3) == MT_BFLOAT16);
+  mt_weights_free(r);
+  mt_free(u); mt_free(h); mt_free(u2); mt_free(h2); mt_free(h3);
+}
+
+static void test_training_controls(void) {
+  /* The learning rate changes, gradients are clipped, and autocast casts. */
+  int64_t s2[] = {2}, s22[] = {2, 2};
+  double three_four[] = {3, 4};
+  mt_tensor p = mt_zeros(s2, 1, MT_FLOAT32, MT_CPU);
+  mt_set_requires_grad(p, 1);
+  mt_tensor target = mt_from_f64(three_four, 2, s2, 1, MT_FLOAT32, MT_CPU);
+  mt_tensor prod = mt_mul(p, target);
+  mt_tensor loss = mt_sum(prod);
+  mt_backward(loss);
+  CHECK(close_to(mt_clip_grad_norm(&p, 1, 1.0), 5.0));
+  mt_tensor g = mt_grad(p);
+  double out[4];
+  CHECK(g && mt_copy_f64(g, out, 2) == 2 && close_to(out[0], 0.6) && close_to(out[1], 0.8));
+  mt_optim o = mt_sgd(&p, 1, 1.0, 0.0, 0.0);
+  mt_optim_set_lr(o, 0.5);
+  mt_optim_step(o);
+  CHECK(mt_copy_f64(p, out, 2) == 2 && close_to(out[0], -0.3) && close_to(out[1], -0.4));
+  mt_optim_free(o);
+
+  mt_tensor a = mt_ones(s22, 2, MT_FLOAT32, MT_CPU);
+  mt_autocast_enter(MT_CPU, MT_BFLOAT16);
+  mt_tensor inside = mt_matmul(a, a);
+  mt_autocast_exit();
+  mt_tensor outside = mt_matmul(a, a);
+  CHECK(inside && mt_dtype(inside) == MT_BFLOAT16 && outside && mt_dtype(outside) == MT_FLOAT32);
+  mt_autocast_exit();
+  CHECK(mt_last_error() != NULL);
+  mt_clear_error();
+
+  mt_set_float32_matmul_precision("high");
+  mt_set_float32_matmul_precision("highest");
+  CHECK(mt_last_error() == NULL);
+  mt_set_float32_matmul_precision("fast");
+  CHECK(mt_last_error() != NULL);
+  mt_clear_error();
+
+  mt_tensor ema = mt_zeros(s2, 1, MT_FLOAT32, MT_CPU);
+  mt_lerp_inplace(ema, target, 0.5);
+  CHECK(mt_copy_f64(ema, out, 2) == 2 && close_to(out[0], 1.5) && close_to(out[1], 2.0));
+  mt_free(p); mt_free(target); mt_free(prod); mt_free(loss); mt_free(g);
+  mt_free(a); mt_free(inside); mt_free(outside); mt_free(ema);
+}
+
 int main(void) {
   test_arithmetic();
   test_errors();
@@ -301,6 +381,8 @@ int main(void) {
   test_weights();
   test_lookup();
   test_solve();
+  test_saving();
+  test_training_controls();
   test_mps();
   test_cuda();
   if (mt_live_tensors() != 0) {

@@ -17,9 +17,10 @@ extern "C" {
 typedef struct mt_tensor_s *mt_tensor;
 typedef struct mt_optim_s *mt_optim;
 typedef struct mt_weights_s *mt_weights;
+typedef struct mt_weights_writer_s *mt_weights_writer;
 
 /* dtype codes */
-enum { MT_FLOAT32 = 0, MT_FLOAT64 = 1, MT_INT64 = 2, MT_BOOL = 3 };
+enum { MT_FLOAT32 = 0, MT_FLOAT64 = 1, MT_INT64 = 2, MT_BOOL = 3, MT_UINT8 = 4, MT_BFLOAT16 = 5, MT_FLOAT16 = 6 };
 /* device codes */
 enum { MT_CPU = 0, MT_CUDA = 1, MT_MPS = 2 };
 
@@ -40,6 +41,14 @@ int64_t mt_set_grad_enabled(int64_t enabled);
 int64_t mt_mps_allocated(void);
 /* Tensor handles alive right now; for leak checks in tests. */
 int64_t mt_live_tensors(void);
+/* How float32 matrix products may run on CUDA: "highest" (strict float32,
+ * libtorch's default), "high" (TensorFloat-32, much faster on Ampere and
+ * later) or "medium" (bfloat16 inside). Process-wide. */
+void mt_set_float32_matmul_precision(const char *precision);
+/* Autocast on `device` to the floating `dtype` until the matching
+ * mt_autocast_exit, which puts back what was set before. Per thread, and nests. */
+void mt_autocast_enter(int64_t device, int64_t dtype);
+void mt_autocast_exit(void);
 
 /* --- creation --------------------------------------------------------------- */
 mt_tensor mt_zeros(const int64_t *shape, int64_t ndim, int64_t dtype, int64_t device);
@@ -47,11 +56,18 @@ mt_tensor mt_ones(const int64_t *shape, int64_t ndim, int64_t dtype, int64_t dev
 mt_tensor mt_full(const int64_t *shape, int64_t ndim, double value, int64_t dtype, int64_t device);
 mt_tensor mt_randn(const int64_t *shape, int64_t ndim, int64_t device);
 mt_tensor mt_rand(const int64_t *shape, int64_t ndim, int64_t device);
+/* Sampled on `device` itself, by its own generator: faster than mt_randn for a
+ * GPU, but a seed gives different values on different devices. */
+mt_tensor mt_randn_on(const int64_t *shape, int64_t ndim, int64_t device);
 mt_tensor mt_arange(int64_t start, int64_t end, int64_t step, int64_t device);
 mt_tensor mt_scalar_f64(double value, int64_t dtype, int64_t device);
 /* Copies `len` values; `len` must equal the product of `shape`. */
 mt_tensor mt_from_f64(const double *data, int64_t len, const int64_t *shape, int64_t ndim, int64_t dtype, int64_t device);
 mt_tensor mt_from_i64(const int64_t *data, int64_t len, const int64_t *shape, int64_t ndim, int64_t device);
+/* A tensor of `shape` and `dtype` whose little-endian bytes are the `len` at
+ * `data`; `len` must be the size of that tensor in bytes. */
+mt_tensor mt_from_bytes(const uint8_t *data, int64_t len, const int64_t *shape, int64_t ndim, int64_t dtype,
+                        int64_t device);
 
 void mt_free(mt_tensor t);
 
@@ -78,6 +94,11 @@ int64_t mt_item_i64(mt_tensor t);
 /* Copy up to `cap` elements in row-major order; returns how many were written. */
 int64_t mt_copy_f64(mt_tensor t, double *out, int64_t cap);
 int64_t mt_copy_i64(mt_tensor t, int64_t *out, int64_t cap);
+/* The size of the tensor's data in bytes, in its own dtype. */
+int64_t mt_nbytes(mt_tensor t);
+/* Copy up to `cap` bytes of the tensor's data, in its own dtype, row-major and
+ * on the CPU; returns how many were written. */
+int64_t mt_copy_bytes(mt_tensor t, uint8_t *out, int64_t cap);
 /* Write the printed form into `out` (not NUL-terminated beyond `cap`); returns
  * the full length, so a caller can size a buffer by calling with cap = 0. */
 int64_t mt_to_string(mt_tensor t, char *out, int64_t cap);
@@ -100,6 +121,8 @@ mt_tensor mt_index_select(mt_tensor t, int64_t dim, mt_tensor index);
  * rank, names. */
 mt_tensor mt_gather(mt_tensor t, int64_t dim, mt_tensor index);
 mt_tensor mt_narrow(mt_tensor t, int64_t dim, int64_t start, int64_t length);
+/* The dimensions of `t` in the order `dims` names them. */
+mt_tensor mt_permute(mt_tensor t, const int64_t *dims, int64_t ndim);
 
 /* --- arithmetic (broadcasting) ---------------------------------------------- */
 mt_tensor mt_add(mt_tensor a, mt_tensor b);
@@ -113,6 +136,7 @@ mt_tensor mt_solve(mt_tensor a, mt_tensor b);
 mt_tensor mt_add_scalar(mt_tensor a, double s);
 mt_tensor mt_mul_scalar(mt_tensor a, double s);
 mt_tensor mt_pow_scalar(mt_tensor a, double exponent);
+mt_tensor mt_clamp(mt_tensor a, double min, double max);
 
 /* --- unary ------------------------------------------------------------------ */
 mt_tensor mt_neg(mt_tensor a);
@@ -124,6 +148,7 @@ mt_tensor mt_tanh(mt_tensor a);
 mt_tensor mt_sigmoid(mt_tensor a);
 mt_tensor mt_relu(mt_tensor a);
 mt_tensor mt_gelu(mt_tensor a);
+mt_tensor mt_silu(mt_tensor a);
 mt_tensor mt_sin(mt_tensor a);
 mt_tensor mt_cos(mt_tensor a);
 
@@ -149,6 +174,20 @@ int64_t mt_allclose(mt_tensor a, mt_tensor b, double rtol, double atol);
 mt_tensor mt_linear(mt_tensor input, mt_tensor weight, mt_tensor bias);
 mt_tensor mt_embedding(mt_tensor weight, mt_tensor indices);
 mt_tensor mt_layer_norm(mt_tensor input, mt_tensor weight, mt_tensor bias, double eps);
+/* Root-mean-square normalization over the trailing dimensions `weight` has. */
+mt_tensor mt_rms_norm(mt_tensor input, mt_tensor weight, double eps);
+/* Over `groups` groups of the channels, dimension 1. */
+mt_tensor mt_group_norm(mt_tensor input, int64_t groups, mt_tensor weight, mt_tensor bias, double eps);
+/* `input` (N, C, H, W); `bias` may be NULL. The same stride and padding on
+ * both spatial dimensions. */
+mt_tensor mt_conv2d(mt_tensor input, mt_tensor weight, mt_tensor bias, int64_t stride, int64_t padding,
+                    int64_t groups);
+mt_tensor mt_conv_transpose2d(mt_tensor input, mt_tensor weight, mt_tensor bias, int64_t stride, int64_t padding,
+                              int64_t output_padding, int64_t groups);
+mt_tensor mt_avg_pool2d(mt_tensor input, int64_t kernel, int64_t stride);
+/* `input` (N, C, H, W) resized to `height` by `width`: nearest-neighbour if
+ * `bilinear` is 0, else bilinear without aligned corners. */
+mt_tensor mt_interpolate(mt_tensor input, int64_t height, int64_t width, int64_t bilinear);
 mt_tensor mt_dropout(mt_tensor input, double p, int64_t training);
 /* `logits` is (N, C), `target` is int64 (N); mean reduction. */
 mt_tensor mt_cross_entropy(mt_tensor logits, mt_tensor target);
@@ -169,12 +208,19 @@ void mt_zero_grad(mt_tensor t);
 void mt_add_inplace(mt_tensor t, mt_tensor other, double alpha);
 /* t *= other, in place and outside the graph. */
 void mt_mul_inplace(mt_tensor t, mt_tensor other);
+/* t += weight * (end - t), in place and outside the graph. */
+void mt_lerp_inplace(mt_tensor t, mt_tensor end, double weight);
+/* Scale the gradients of `params` together so their total 2-norm is at most
+ * `max_norm`; returns that norm as it was before. */
+double mt_clip_grad_norm(const mt_tensor *params, int64_t n, double max_norm);
 
 /* --- optimizers ------------------------------------------------------------- */
 mt_optim mt_sgd(const mt_tensor *params, int64_t n, double lr, double momentum, double weight_decay);
 mt_optim mt_adamw(const mt_tensor *params, int64_t n, double lr, double beta1, double beta2, double eps, double weight_decay);
 void mt_optim_step(mt_optim o);
 void mt_optim_zero_grad(mt_optim o);
+/* Set the learning rate of every parameter group, keeping the optimizer's state. */
+void mt_optim_set_lr(mt_optim o, double lr);
 void mt_optim_free(mt_optim o);
 
 /* --- weight files ----------------------------------------------------------- */
@@ -185,9 +231,19 @@ int64_t mt_weights_count(mt_weights w);
 /* The name of tensor `i`, valid until the file is closed; NULL if out of range. */
 const char *mt_weights_name(mt_weights w, int64_t i);
 /* The named tensor, on the CPU. A floating-point tensor is answered as
- * float32 unless stored as float64, and an integer one as int64. */
+ * float32 unless stored as float64, and an integer one as int64 unless stored
+ * as uint8. */
 mt_tensor mt_weights_get(mt_weights w, const char *name);
+/* The same, in the dtype it is stored as where that is one of the dtype codes
+ * (float16 and bfloat16 too); a stored int8, int16 or int32 is int64. */
+mt_tensor mt_weights_get_stored(mt_weights w, const char *name);
 void mt_weights_free(mt_weights w);
+/* A .safetensors file to write: tensors are added by name, then saved. Each is
+ * written in its own dtype, from a CPU copy taken when it is added. */
+mt_weights_writer mt_weights_writer_new(void);
+void mt_weights_writer_add(mt_weights_writer w, const char *name, mt_tensor t);
+void mt_weights_writer_save(mt_weights_writer w, const char *path);
+void mt_weights_writer_free(mt_weights_writer w);
 
 #ifdef __cplusplus
 }
