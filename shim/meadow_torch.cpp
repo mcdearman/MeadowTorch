@@ -9,6 +9,7 @@
 #include <cstring>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -677,6 +678,8 @@ MT_UNARY(mt_sigmoid, x.sigmoid())
 MT_UNARY(mt_relu, x.relu())
 MT_UNARY(mt_gelu, torch::gelu(x))
 MT_UNARY(mt_silu, torch::silu(x))
+MT_UNARY(mt_gelu_tanh, torch::gelu(x, "tanh"))
+MT_UNARY(mt_rsqrt, x.rsqrt())
 MT_UNARY(mt_sin, x.sin())
 MT_UNARY(mt_cos, x.cos())
 
@@ -692,6 +695,10 @@ mt_tensor mt_mean_dim(mt_tensor a, int64_t dim, int64_t keepdim) {
 }
 mt_tensor mt_argmax(mt_tensor a, int64_t dim, int64_t keepdim) {
   return guard_tensor([&] { return get(a).argmax(dim, keepdim != 0); });
+}
+MT_UNARY(mt_amax, x.amax())
+mt_tensor mt_amax_dim(mt_tensor a, int64_t dim, int64_t keepdim) {
+  return guard_tensor([&] { return get(a).amax(dim, keepdim != 0); });
 }
 mt_tensor mt_topk_indices(mt_tensor a, int64_t k, int64_t dim) {
   return guard_tensor([&] { return std::get<1>(get(a).topk(k, dim)); });
@@ -727,6 +734,23 @@ mt_tensor mt_layer_norm(mt_tensor input, mt_tensor weight, mt_tensor bias, doubl
   return guard_tensor([&] {
     const torch::Tensor &w = get(weight);
     return torch::layer_norm(get(input), w.sizes(), w, get(bias), eps);
+  });
+}
+mt_tensor mt_layer_norm_shape(mt_tensor input, const int64_t *shape, int64_t ndim, mt_tensor weight, mt_tensor bias,
+                              double eps) {
+  return guard_tensor([&] {
+    std::optional<torch::Tensor> w, b;
+    if (weight) w = weight->t;
+    if (bias) b = bias->t;
+    return torch::layer_norm(get(input), shape_of(shape, ndim), w, b, eps);
+  });
+}
+mt_tensor mt_pad(mt_tensor input, int64_t left, int64_t right, int64_t top, int64_t bottom, int64_t replicate) {
+  return guard_tensor([&] {
+    namespace F = torch::nn::functional;
+    auto opts = F::PadFuncOptions({left, right, top, bottom});
+    if (replicate != 0) opts.mode(torch::kReplicate);
+    return F::pad(get(input), opts);
   });
 }
 mt_tensor mt_rms_norm(mt_tensor input, mt_tensor weight, double eps) {
@@ -780,6 +804,12 @@ mt_tensor mt_mse_loss(mt_tensor input, mt_tensor target) {
 mt_tensor mt_attention(mt_tensor query, mt_tensor key, mt_tensor value, int64_t causal) {
   return guard_tensor([&] {
     return torch::scaled_dot_product_attention(get(query), get(key), get(value), {}, 0.0, causal != 0);
+  });
+}
+
+mt_tensor mt_attention_masked(mt_tensor query, mt_tensor key, mt_tensor value, mt_tensor mask, int64_t causal) {
+  return guard_tensor([&] {
+    return torch::scaled_dot_product_attention(get(query), get(key), get(value), get(mask), 0.0, causal != 0);
   });
 }
 

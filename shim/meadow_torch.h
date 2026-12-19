@@ -149,6 +149,9 @@ mt_tensor mt_sigmoid(mt_tensor a);
 mt_tensor mt_relu(mt_tensor a);
 mt_tensor mt_gelu(mt_tensor a);
 mt_tensor mt_silu(mt_tensor a);
+/* GELU with PyTorch's tanh approximation (approximate="tanh"). */
+mt_tensor mt_gelu_tanh(mt_tensor a);
+mt_tensor mt_rsqrt(mt_tensor a);
 mt_tensor mt_sin(mt_tensor a);
 mt_tensor mt_cos(mt_tensor a);
 
@@ -158,6 +161,9 @@ mt_tensor mt_mean(mt_tensor a);
 mt_tensor mt_sum_dim(mt_tensor a, int64_t dim, int64_t keepdim);
 mt_tensor mt_mean_dim(mt_tensor a, int64_t dim, int64_t keepdim);
 mt_tensor mt_argmax(mt_tensor a, int64_t dim, int64_t keepdim);
+/* The largest element: of the whole tensor, or along `dim`. */
+mt_tensor mt_amax(mt_tensor a);
+mt_tensor mt_amax_dim(mt_tensor a, int64_t dim, int64_t keepdim);
 /* The positions of the `k` largest elements along `dim`, largest first. */
 mt_tensor mt_topk_indices(mt_tensor a, int64_t k, int64_t dim);
 /* How often each value 0 .. length-1 occurs in an int64 tensor of any shape. */
@@ -174,6 +180,14 @@ int64_t mt_allclose(mt_tensor a, mt_tensor b, double rtol, double atol);
 mt_tensor mt_linear(mt_tensor input, mt_tensor weight, mt_tensor bias);
 mt_tensor mt_embedding(mt_tensor weight, mt_tensor indices);
 mt_tensor mt_layer_norm(mt_tensor input, mt_tensor weight, mt_tensor bias, double eps);
+/* Layer normalization over the trailing dimensions `shape` names; `weight`
+ * and `bias` may each be NULL. */
+mt_tensor mt_layer_norm_shape(mt_tensor input, const int64_t *shape, int64_t ndim, mt_tensor weight, mt_tensor bias,
+                              double eps);
+/* Pad the last two dimensions: `left` and `right` on the last, `top` and
+ * `bottom` on the one before. Zeros if `replicate` is 0, else copies of the
+ * edge. */
+mt_tensor mt_pad(mt_tensor input, int64_t left, int64_t right, int64_t top, int64_t bottom, int64_t replicate);
 /* Root-mean-square normalization over the trailing dimensions `weight` has. */
 mt_tensor mt_rms_norm(mt_tensor input, mt_tensor weight, double eps);
 /* Over `groups` groups of the channels, dimension 1. */
@@ -197,6 +211,9 @@ mt_tensor mt_mse_loss(mt_tensor input, mt_tensor target);
 /* Scaled dot-product attention over the last two dimensions, (..., T, D).
  * With `causal`, a position attends only to itself and earlier ones. */
 mt_tensor mt_attention(mt_tensor query, mt_tensor key, mt_tensor value, int64_t causal);
+/* The same with `mask`, broadcastable to (..., T, S): a bool mask says which
+ * keys each query may attend to, a floating one is added to the scores. */
+mt_tensor mt_attention_masked(mt_tensor query, mt_tensor key, mt_tensor value, mt_tensor mask, int64_t causal);
 
 /* --- autograd --------------------------------------------------------------- */
 void mt_set_requires_grad(mt_tensor t, int64_t requires_grad);

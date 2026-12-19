@@ -360,6 +360,15 @@ static void test_training_controls(void) {
   CHECK(mt_last_error() != NULL);
   mt_clear_error();
 
+  /* Asymmetric padding: one zero on the left of a 1x1x1x2 tensor. */
+  int64_t s1112[] = {1, 1, 1, 2};
+  mt_tensor row = mt_ones(s1112, 4, MT_FLOAT32, MT_CPU);
+  mt_tensor padded = mt_pad(row, 1, 0, 0, 0, 0);
+  CHECK(padded && mt_size(padded, 3) == 3 && mt_copy_f64(padded, out, 3) == 3 && close_to(out[0], 0.0));
+  mt_tensor big = mt_amax(target);
+  CHECK(big && close_to(mt_item_f64(big), 4.0));
+  mt_free(row); mt_free(padded); mt_free(big);
+
   mt_tensor ema = mt_zeros(s2, 1, MT_FLOAT32, MT_CPU);
   mt_lerp_inplace(ema, target, 0.5);
   CHECK(mt_copy_f64(ema, out, 2) == 2 && close_to(out[0], 1.5) && close_to(out[1], 2.0));
