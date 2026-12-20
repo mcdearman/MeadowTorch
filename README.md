@@ -36,7 +36,8 @@ that in mind.
   MeadowTorch 0.3.0 is the last version for the older `Arg.IntArg` names.
   `Std.Ffi` is an unstable feature, which this package asks for with
   `@!feature(ffi)` at the top of `src/Lib.mw`, so it needs a nightly Meadow or
-  a build from a checkout, not a stable release.
+  a build from a checkout, not a stable release. From MeadowTorch 0.14.1 that
+  nightly must be 2026-12-20 or later, for `Ffi.writeBytes` and `readBytes`.
 - libtorch 2.x. No Python is needed.
 - A C++20 compiler.
 - macOS or Linux. Tested on aarch64 macOS (CPU and MPS) and on x86-64 Linux
@@ -61,7 +62,7 @@ Then depend on the package:
 
 ```toml
 [dependencies]
-Torch = { git = "https://github.com/meadow-lang/MeadowTorch", version = "0.14.0" }
+Torch = { git = "https://github.com/meadow-lang/MeadowTorch", version = "0.14.1" }
 
 [profile.debug]
 threads = 1
@@ -112,11 +113,6 @@ for TensorFloat-32, images (`readImage`, `decodeImage`, `writePng`, `writeJpeg`,
 by stb_image in the shim), and `.safetensors` files: reading one (`openWeights`,
 `weight`, `storedWeight`) and writing one in each tensor's own dtype
 (`saveWeights`). `src/Lib.mw` is the reference.
-
-`fromBytes` and `toBytes` cross into Meadow a byte at a time, as `Std.Ffi` has
-no way to hand over a whole `#[UInt8]`: fine for an image, slow for megabytes.
-Data that only moves between files and tensors, a dataset shard or a
-checkpoint, goes through `saveWeights` and `weight`, which stay in C.
 
 Not yet: training across GPUs, operator overloading on tensors, and
 anything else in libtorch that the shim does not expose.
