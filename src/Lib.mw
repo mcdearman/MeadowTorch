@@ -436,11 +436,10 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
 -- channel, a `Float32` four bytes an element.
 @pub fun fromBytes (shape : [Int]) (d : Dtype) (bytes : #[UInt8]) =
   let f = sym "mt_from_bytes" in
-  let xs = V.map toInt64 (V.fromArray bytes) in
-  let n = V.length xs in
+  let n = arrayLen bytes in
   let answer =
     Ffi.withBuffer (n + 1) (\values ->
-      match Ffi.writeInts values 1 xs with
+      match Ffi.writeBytes values bytes with
       | Err why -> Err why
       | Ok _ ->
           withInts shape (\dims ->
@@ -520,11 +519,11 @@ fun listCall (name : String) (ts : [Tensor]) (rest : [Arg]) =
     Ffi.withBuffer (n + 1) (\p ->
       match Ffi.callInt f [raw t, ptr p, int n] with
       | Err why -> Err why
-      | Ok copied -> Ffi.readUnsigned p 1 copied)
+      | Ok copied -> Ffi.readBytes p copied)
   in
-  let xs = ok answer in
+  let bytes = ok answer in
   let _ = check "toBytes" in
-  V.toArray (V.map toUInt8 xs)
+  bytes
 
 -- The tensor as PyTorch prints it.
 @pub fun toString (t : Tensor) =
@@ -1059,15 +1058,13 @@ def stateFields = ["step", "exp_avg", "exp_avg_sq", "max_exp_avg_sq", "momentum_
   tensorCall "mt_read_image" [Arg.String path, int channels]
 
 -- An image from the bytes of an image file, with `channels` channels as
--- `readImageChannels` takes them. The bytes cross from Meadow one at a time,
--- so `readImage` is faster for a file on disk.
+-- `readImageChannels` takes them: one fetched over the network, say.
 @pub fun decodeImage (channels : Int) (bytes : #[UInt8]) =
   let f = sym "mt_decode_image" in
-  let xs = V.map toInt64 (V.fromArray bytes) in
-  let n = V.length xs in
+  let n = arrayLen bytes in
   let answer =
     Ffi.withBuffer (n + 1) (\values ->
-      match Ffi.writeInts values 1 xs with
+      match Ffi.writeBytes values bytes with
       | Err why -> Err why
       | Ok _ -> Ffi.callPtr f [ptr values, int n, int channels])
   in tensorOf "decodeImage" (ok answer)
@@ -1878,3 +1875,25 @@ fun adamSteps (opt : Optimizer) (w : Tensor) (b : Tensor) (x : Tensor) (y : Tens
        "bfloat16 and float16 draws, standard normal and in [0, 1), and an integer dtype refused"
 
 fun abs' (x : Float) : Float = if x < 0.0 then 0.0 - x else x
+
+@test fun megabytesCrossIntoAndOutOfMeadowAtOnce () =
+  let got =
+    torch (\() ->
+      let n = 4 * 3 * 512 * 512 in
+      let image = remainderOf256 (reshape [4, 3, 512, 512] (arange 0 n)) in
+      let bytes = toBytes image in
+      let back = fromBytes [4, 3, 512, 512] UInt8 bytes in
+      let floats = randn [1024, 1024] in
+      (
+        arrayLen bytes,
+        allclose 0.0 (cast Float32 back) (cast Float32 image),
+        allclose 0.0 (fromBytes [1024, 1024] Float32 (toBytes floats)) floats
+      ))
+  in assertEq
+       got
+       (Ok (3145728, True, True))
+       "three megabytes of pixels and four of floats, each there and back"
+
+-- `t` mod 256, as bytes.
+fun remainderOf256 (t : Tensor) =
+  cast UInt8 (sub t (mulScalar 256.0 (floor (mulScalar (1.0 / 256.0) (cast Float64 t)))))
